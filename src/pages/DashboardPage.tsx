@@ -12,6 +12,7 @@ import { Client, Entry, EntryOwner, Incident, IncidentStatus, Project } from '@/
 import { isProjectMine } from '@/utils/involvement'
 import { isProjectDelayed, projectProgress } from '@/utils/projectStats'
 import { buildCapacity, CapTask, DEFAULT_LIMIT } from '@/utils/capacity'
+import { readIncludeBlocked } from '@/utils/capacityPrefs'
 import { isLate } from '@/utils/statusCalc'
 import { Avatar } from '@/components/ui/Chip'
 
@@ -191,11 +192,11 @@ export default function DashboardPage() {
     return (mine.length > 0 ? mine : activeProjects).slice(0, 5)
   }, [activeProjects, user])
 
-  // Carga do time: usuários ativos com mais tarefas, contra o limite que a pessoa definiu na visão Carga.
+  // Carga do time: usuários ativos com mais tarefas, contra o limite (e a escolha de contar ou não as bloqueadas) que a pessoa definiu na visão Carga.
   const capacity = useMemo(() => {
     const active = new Set(teamDirectory.filter((p) => p.active).map((p) => p.id))
     const { limit, limits } = readCapacityLimits()
-    return buildCapacity(capacityInputs(projects, incidents, standaloneTasks, active), { today, limit, limits })
+    return buildCapacity(capacityInputs(projects, incidents, standaloneTasks, active), { today, limit, limits, includeBlocked: readIncludeBlocked() })
   }, [projects, incidents, standaloneTasks, teamDirectory, today])
   const topLoad = capacity.people.slice(0, 5)
 

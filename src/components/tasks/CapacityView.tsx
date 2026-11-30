@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { Avatar } from '@/components/ui/Chip'
 import { Badge } from '@/components/ui/Badge'
+import { readIncludeBlocked, saveIncludeBlocked } from '@/utils/capacityPrefs'
 import { buildCapacity, CapTask, DEFAULT_LIMIT, LoadLevel, PersonCapacity } from '@/utils/capacity'
 
 interface Props {
@@ -76,11 +77,28 @@ export function CapacityView({ tasks, today, onSeePerson }: Props) {
     return next
   })
 
-  const cap = useMemo(() => buildCapacity(tasks, { today, limit, limits }), [tasks, today, limit, limits])
+  // Bloqueadas inflam a impressão de volume: dá para tirá-las da contagem (a escolha fica salva).
+  const [includeBlocked, setIncludeBlocked] = useState<boolean>(readIncludeBlocked)
+  useEffect(() => { saveIncludeBlocked(includeBlocked) }, [includeBlocked])
+  const blockedToggle = (
+    <label className="flex items-center gap-2 text-[13px] cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
+      <input type="checkbox" checked={includeBlocked} onChange={(e) => setIncludeBlocked(e.target.checked)} className="accent-[var(--text-primary)]" />
+      Incluir bloqueadas
+    </label>
+  )
+
+  const cap = useMemo(() => buildCapacity(tasks, { today, limit, limits, includeBlocked }), [tasks, today, limit, limits, includeBlocked])
   const { totals, people, unassigned, weekStarts, insights } = cap
 
   if (totals.active === 0) {
-    return <p className="text-sm py-10 text-center" style={{ color: 'var(--text-tertiary)' }}>Nenhuma tarefa ativa nos filtros atuais.</p>
+    return (
+      <div className="py-10 space-y-3 flex flex-col items-center">
+        <p className="text-sm text-center" style={{ color: 'var(--text-tertiary)' }}>
+          Nenhuma tarefa ativa nos filtros atuais{!includeBlocked && totals.blocked > 0 ? ` (${totals.blocked} ${totals.blocked === 1 ? 'bloqueada fora' : 'bloqueadas fora'} da contagem)` : ''}.
+        </p>
+        {totals.blocked > 0 && blockedToggle}
+      </div>
+    )
   }
 
   const th = 'px-3 py-2 text-[13px] font-medium text-left whitespace-nowrap'
@@ -93,7 +111,7 @@ export function CapacityView({ tasks, today, onSeePerson }: Props) {
         <Kpi label="Atrasadas" value={totals.overdue} tone={totals.overdue ? 'bad' : undefined} sub={totals.active ? `${Math.round((totals.overdue / totals.active) * 100)}% das ativas` : undefined} />
         <Kpi label="Vencem esta semana" value={totals.dueThisWeek} />
         <Kpi label="Sem prazo" value={totals.noDate} tone={totals.noDate ? 'warn' : undefined} sub="não entram no gráfico" />
-        <Kpi label="Bloqueadas" value={totals.blocked} tone={totals.blocked ? 'warn' : undefined} />
+        <Kpi label="Bloqueadas" value={totals.blocked} tone={totals.blocked ? 'warn' : undefined} sub={totals.blocked ? (includeBlocked ? 'na contagem' : 'fora da contagem') : undefined} />
         <Kpi label="Sem responsável" value={unassigned.active} tone={unassigned.active ? 'warn' : undefined} />
       </div>
 
@@ -114,6 +132,8 @@ export function CapacityView({ tasks, today, onSeePerson }: Props) {
             <h3 className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>Carga por pessoa</h3>
             <p className="text-[13px]" style={{ color: 'var(--text-tertiary)' }}>Tarefas em curso em cada semana (as atrasadas contam na semana atual). Só entram usuários do Open; marcos e reuniões ficam de fora.</p>
           </div>
+          <div className="flex flex-wrap items-center gap-4">
+          {blockedToggle}
           <label className="flex items-center gap-2 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
             Limite padrão
             <input
@@ -124,6 +144,7 @@ export function CapacityView({ tasks, today, onSeePerson }: Props) {
               style={{ background: 'var(--surface-subtle)', color: 'var(--text-primary)' }}
             />
           </label>
+          </div>
         </div>
 
         <div className="overflow-x-auto">

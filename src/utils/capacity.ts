@@ -84,7 +84,7 @@ export function weeksOf(t: Pick<CapTask, 'start' | 'end'>, today: string, weekSt
   return out
 }
 
-export function buildCapacity(tasks: CapTask[], opts: { today: string; limit?: number; /** Limites por pessoa (chave = executorKey); quem não está aqui usa o padrão. */ limits?: Record<string, number>; weeks?: number }): TeamCapacity {
+export function buildCapacity(tasks: CapTask[], opts: { today: string; limit?: number; /** Limites por pessoa (chave = executorKey); quem não está aqui usa o padrão. */ limits?: Record<string, number>; weeks?: number; /** Tarefas bloqueadas entram na carga? Padrão: sim. Fora da contagem, ainda aparecem em `totals.blocked`. */ includeBlocked?: boolean }): TeamCapacity {
   const limit = opts.limit ?? DEFAULT_LIMIT
   const limitOf = (key: string) => { const v = opts.limits?.[key]; return v && v >= 1 ? v : limit }
   const weekStarts = weekStartsFrom(opts.today, opts.weeks ?? WEEKS)
@@ -101,6 +101,11 @@ export function buildCapacity(tasks: CapTask[], opts: { today: string; limit?: n
 
   for (const t of tasks) {
     if (t.type !== 'task' || t.status === 'done') continue   // marcos e reuniões não são carga de trabalho
+    if (t.status === 'blocked') {
+      totals.blocked++
+      // Bloqueada não está andando: quem prefere não a contar como carga a deixa de fora de tudo (pessoas, semanas, atrasos).
+      if (opts.includeBlocked === false) continue
+    }
     const end = t.end
     const late = !!end && end < opts.today
     const thisWeek = !!end && end >= opts.today && end <= weekEnd0
@@ -108,7 +113,6 @@ export function buildCapacity(tasks: CapTask[], opts: { today: string; limit?: n
     if (late) totals.overdue++
     if (thisWeek) totals.dueThisWeek++
     if (!end) totals.noDate++
-    if (t.status === 'blocked') totals.blocked++
     if (t.status === 'validation') {
       for (const v of t.validatorKeys ?? []) { validators.set(v, (validators.get(v) ?? 0) + 1); totals.toValidate++ }
     }
