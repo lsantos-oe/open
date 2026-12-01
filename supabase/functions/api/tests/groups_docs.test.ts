@@ -47,7 +47,7 @@ async function setup() {
     create table incident_clients (incident_id uuid references incidents(id) on delete cascade, client_id uuid references clients(id) on delete cascade);
     create table entries (id uuid primary key default gen_random_uuid(), type text default 'task', name text, project_id uuid, phase_id uuid, incident_id uuid, status text default 'pending',
       planned_start date, planned_end date, planned_date date, actual_end date, hidden_from_plan boolean, "order" int default 0, client_ids uuid[], responsible text, subtasks jsonb default '[]', links jsonb default '[]',
-      is_documentation boolean not null default false, created_at timestamptz default now(), updated_at timestamptz default now());
+      is_documentation boolean not null default false, cancelled_at timestamptz, created_at timestamptz default now(), updated_at timestamptz default now());
     create table risks (id uuid primary key default gen_random_uuid(), project_id uuid, description text, created_at timestamptz default now());
     create table attachments (id uuid primary key default gen_random_uuid(), entity_type text, entity_id uuid, storage_path text, name text, size bigint, uploaded_by uuid, created_at timestamptz default now());
     create table documentation_items (id uuid primary key default gen_random_uuid(), project_id uuid references projects(id) on delete cascade, client_id uuid references clients(id) on delete cascade,

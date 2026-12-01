@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useToastStore } from '@/stores/useToastStore'
 import { useAppStore } from '@/store/useAppStore'
 import { useEntryOpenerStore } from '@/stores/useEntryOpenerStore'
 import EntryModal from '@/components/plan/EntryModal'
@@ -37,7 +38,8 @@ export function locateEntry(
 export function GlobalEntryModal() {
   const entryId = useEntryOpenerStore((s) => s.entryId)
   const close = useEntryOpenerStore((s) => s.close)
-  const { projects, incidents, standaloneTasks, changeEntryDate } = useAppStore()
+  const { projects, incidents, standaloneTasks, changeEntryDate, cancelledTasks } = useAppStore()
+  const navigate = useNavigate()
 
   // Link direto para uma tarefa (?task=<id>), como o das notificações: abre o modal por cima da página. Com
   // &comment=<id>, a conversa rola até esse comentário e o destaca.
@@ -58,6 +60,15 @@ export function GlobalEntryModal() {
     () => (entryId ? locateEntry(entryId, { projects, incidents, standaloneTasks }) : null),
     [entryId, projects, incidents, standaloneTasks],
   )
+  // Link para uma tarefa que foi cancelada (notificação antiga, código colado…): leva à aba Canceladas em vez de não abrir nada.
+  const wasCancelled = !!entryId && !located && cancelledTasks.some((c) => c.entry.id === entryId)
+  useEffect(() => {
+    if (!wasCancelled) return
+    close()
+    useToastStore.getState().addToast('Esta tarefa foi cancelada. Ela está na aba Canceladas.', 'info')
+    navigate('/tasks?view=cancelled')
+  }, [wasCancelled]) // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!entryId || !located) return null
 
   if (located.scope === 'incident') {

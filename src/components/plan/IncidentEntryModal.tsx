@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo, CSSProperties, ReactNode } from 'react'
 import { TrashButton } from '@/components/ui/TrashButton'
+import { CancelTasksModal } from '@/components/tasks/CancelTasksModal'
+import { useToastStore } from '@/stores/useToastStore'
 import { Select, Input, Field } from '@/components/ui/Input'
 import { EntityCodeLink } from '@/components/ui/CodeBadge'
 import RichTextInput from '@/components/editor/RichTextInput'
@@ -101,7 +103,7 @@ function entryToForm(entry: Entry): Form {
 export default function IncidentEntryModal({ open, mode, incidentId, entry, defaultStatus, onClose }: Props) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { incidents, projects, clients, teamDirectory, contacts, addIncidentEntry, updateIncidentEntry, deleteIncidentEntry, changeIncidentEntryDate } = useAppStore()
+  const { incidents, projects, clients, teamDirectory, contacts, addIncidentEntry, updateIncidentEntry, deleteIncidentEntry, changeIncidentEntryDate, cancelTasks } = useAppStore()
   const incident = incidents.find((i) => i.id === incidentId)
 
   // OwnersField expects TeamMember[] — map the global registered-user directory into that shape
@@ -207,6 +209,17 @@ export default function IncidentEntryModal({ open, mode, incidentId, entry, defa
     onClose()
   }
 
+  const [cancelOpen, setCancelOpen] = useState(false)
+  function handleCancelTask(reason: string, note: string) {
+    if (!entry) return
+    const done = cancelTasks([entry.id], reason, note)
+    setCancelOpen(false)
+    const { addToast } = useToastStore.getState()
+    if (done === 0) { addToast('Subtarefa não pode ser cancelada sozinha: cancele a tarefa principal.', 'info'); return }
+    addToast('Tarefa cancelada. Ela está na aba Canceladas, em Tarefas.', 'success')
+    onClose()
+  }
+
   function handleDelete() {
     if (!entry) return
     deleteIncidentEntry(incidentId, entry.id)
@@ -226,7 +239,12 @@ export default function IncidentEntryModal({ open, mode, incidentId, entry, defa
       {isEdit && (
         <div className="flex-1 flex items-center gap-2 min-w-0">
           {deleteStep === 'idle' ? (
-            <TrashButton label={t('entry.deleteEntry')} onClick={() => setDeleteStep('confirm')} />
+            <>
+              <TrashButton label={t('entry.deleteEntry')} onClick={() => setDeleteStep('confirm')} />
+              {(entry?.type === 'task' || entry?.type === 'meeting') && (
+                <Button variant="ghost" size="sm" onClick={() => setCancelOpen(true)}>Cancelar tarefa</Button>
+              )}
+            </>
           ) : (
             <>
               <Button variant="danger" size="sm" onClick={handleDelete}>{t('entry.confirmDelete')}</Button>
@@ -240,6 +258,7 @@ export default function IncidentEntryModal({ open, mode, incidentId, entry, defa
       <Button onClick={isEdit ? handleSaveEdit : handleSaveCreate} disabled={!canSave}>
         {isEdit ? t('entry.saveChanges') : t('actions.create')}
       </Button>
+      <CancelTasksModal open={cancelOpen} names={entry ? [entry.name] : []} onConfirm={handleCancelTask} onClose={() => setCancelOpen(false)} />
     </div>
   )
 

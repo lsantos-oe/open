@@ -201,6 +201,11 @@ export interface DbEntry {
   updated_at: string | null
   updated_by: string | null
   last_activity_at: string | null
+  cancelled_at?: string | null
+  cancelled_by?: string | null
+  cancel_reason?: string | null
+  cancel_note?: string | null
+  cancelled_from_status?: string | null
 }
 
 export interface DbComment {

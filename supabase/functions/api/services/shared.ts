@@ -250,7 +250,7 @@ export async function loadScope(ctx: Ctx, kind: Scope["kind"], id: string | null
   await lockScope(ctx, { kind, id });
   if (kind === "project") {
     const phases = await ctx.tx<Row[]>`select id, name, "order", is_unassigned from phases where project_id = ${id} order by "order", id`;
-    const rows = await ctx.tx<Row[]>`select * from entries where project_id = ${id} order by "order", id`;
+    const rows = await ctx.tx<Row[]>`select * from entries where project_id = ${id} and cancelled_at is null order by "order", id`;
     const byPhase = new Map<string, Entry[]>();
     for (const r of rows) {
       const list = byPhase.get(r.phase_id ?? "") ?? [];
@@ -269,8 +269,8 @@ export async function loadScope(ctx: Ctx, kind: Scope["kind"], id: string | null
     return { kind, id, phases: out };
   }
   const rows = kind === "incident"
-    ? await ctx.tx<Row[]>`select * from entries where incident_id = ${id} order by "order", id`
-    : await ctx.tx<Row[]>`select * from entries where project_id is null and incident_id is null order by "order", id`;
+    ? await ctx.tx<Row[]>`select * from entries where incident_id = ${id} and cancelled_at is null order by "order", id`
+    : await ctx.tx<Row[]>`select * from entries where project_id is null and incident_id is null and cancelled_at is null order by "order", id`;
   return { kind, id, phases: [{ id: `_${kind}`, name: "", order: 0, entries: rows.map(rowToEntry) }] };
 }
 

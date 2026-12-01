@@ -92,6 +92,26 @@ export interface Entry {
    *  the store actions that represent that activity, never by a blanket
    *  "any write" trigger. Powers the "parado" (stalled) signal. */
   lastActivityAt?: string
+  /** Preenchido só em tarefa cancelada (que fica fora de projetos/incidentes/tarefas soltas, na lista de canceladas). */
+  cancellation?: EntryCancellation
+}
+
+/** Por que, quando, por quem e de que etapa a tarefa foi cancelada. */
+export interface EntryCancellation {
+  at: string
+  byId?: string
+  reason: string
+  note?: string
+  /** Etapa que a tarefa tinha ao ser cancelada — para onde ela volta ao restaurar "para a original". */
+  fromStatus: EntryStatus
+}
+
+/** Tarefa cancelada + onde ela morava (para voltar ao mesmo lugar). */
+export interface CancelledTask {
+  entry: Entry
+  projectId?: string
+  phaseId?: string
+  incidentId?: string
 }
 
 export interface Phase {

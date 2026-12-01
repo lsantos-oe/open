@@ -102,6 +102,7 @@ export const CommentInput = z.object({ Text: Text(10_000), ParentId: Guid.option
 async function loadTask(ctx: Ctx, id: string, lock = false): Promise<Row> {
   const [row] = await ctx.tx<Row[]>`select * from entries where id = ${id}`;
   if (!row) throw notFound(`Tasks(${id}) não encontrada.`);
+  if (row.cancelled_at) throw validation("Tarefa cancelada: restaure-a no Open (Tarefas → Canceladas) antes de alterá-la.", "Id");
   if (!lock) return row;
   // ordem fixa de travas: escopo (projeto/incidente/avulsas) → linha. Evita deadlock entre escritas concorrentes.
   await lockScope(ctx, scopeOf(row));

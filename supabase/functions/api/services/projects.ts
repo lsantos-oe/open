@@ -368,7 +368,7 @@ export async function setBaseline(ctx: Ctx, id: string, clear = false) {
                                                           when status = 'done' and actual_start is not null then actual_start else planned_start end) else baseline_start end,
       baseline_end   = case when type = 'task' then (case when status = 'done' and baseline_end is not null then baseline_end
                                                           when status = 'done' and actual_end is not null then actual_end else planned_end end) else baseline_end end
-    where project_id = ${id}`;
+    where project_id = ${id} and cancelled_at is null`;
   await ctx.tx`update projects set baseline_set_at = now() where id = ${id}`;
   await addHistory(ctx, { projectId: id }, { event: "baseline_set", title: row.name });
 }

@@ -73,6 +73,7 @@ export default function App() {
         await timedLoad('contatos', () => app.loadContacts())
         await timedLoad('grupos de clientes', () => app.loadClientGroups())
         await timedLoad('tarefas soltas', () => app.loadStandaloneTasks())
+        await timedLoad('tarefas canceladas', () => app.loadCancelledTasks())
         await timedLoad('assistente', () => useAiStore.getState().loadHasKey())
       }
 

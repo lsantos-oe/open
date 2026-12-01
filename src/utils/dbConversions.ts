@@ -148,12 +148,21 @@ function dbEntryToStore(row: DbEntry, comments: DbComment[]): Entry {
     createdById: row.created_by ?? undefined,
     updatedById: row.updated_by ?? undefined,
     lastActivityAt: row.last_activity_at ?? undefined,
+    cancellation: row.cancelled_at
+      ? {
+          at: row.cancelled_at,
+          byId: row.cancelled_by ?? undefined,
+          reason: row.cancel_reason ?? 'other',
+          note: row.cancel_note ?? undefined,
+          fromStatus: ((row.cancelled_from_status ?? row.status) as EntryStatus) ?? 'pending',
+        }
+      : undefined,
   }
 }
 
 export function dbPhaseToStore(row: DbPhase, entries: DbEntry[], comments: DbComment[]): Phase {
   const phaseEntries = entries
-    .filter(e => e.phase_id === row.id)
+    .filter(e => e.phase_id === row.id && !e.cancelled_at)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     .map(e => dbEntryToStore(e, comments))
 
@@ -711,7 +720,7 @@ export function dbIncidentToStore(data: DbIncidentFull): Incident {
     projectIds: projectLinks.filter(l => l.incident_id === incident.id).map(l => l.project_id),
     stakeholders: stakeholders.filter(s => s.incident_id === incident.id).map(s => s.owner as EntryOwner),
     entries: entries
-      .filter(e => e.incident_id === incident.id)
+      .filter(e => e.incident_id === incident.id && !e.cancelled_at)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
       .map(e => dbEntryToStore(e, comments)),
     openPoints: openPoints.filter(op => op.incident_id === incident.id).map(op => dbOpenPointToStore(op, diaryComments)),

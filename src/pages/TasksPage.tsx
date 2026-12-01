@@ -1,6 +1,8 @@
 import { boardStatus } from '@/utils/statusCalc'
 import { useAppliedQuery } from '@/utils/quickAccess'
 import { CapacityView } from '@/components/tasks/CapacityView'
+import { CancelledTasksView } from '@/components/tasks/CancelledTasksView'
+import { CancelTasksModal } from '@/components/tasks/CancelTasksModal'
 import type { CapTask } from '@/utils/capacity'
 import { entryClientIds } from '@/utils/entryClients'
 import { useState, useMemo, useEffect } from 'react'
@@ -33,7 +35,7 @@ import { SearchInput } from '@/components/ui/SearchInput'
 import { SortMenu } from '@/components/ui/SortMenu'
 import { useBacklogTasksPref } from '@/stores/useBacklogTasksPref'
 import { ViewToggle } from '@/components/ui/ViewToggle'
-import { ListIcon, KanbanIcon, CheckCircleIcon, ChatBubbleIcon, LinkIcon, ExternalLinkIcon, UsersGroupIcon } from '@/components/ui/icons'
+import { ListIcon, KanbanIcon, CheckCircleIcon, ChatBubbleIcon, LinkIcon, ExternalLinkIcon, UsersGroupIcon, ArchiveIcon } from '@/components/ui/icons'
 import { SignalBadges, signalRowTint } from '@/components/ui/SignalBadges'
 import { computeEntrySignals } from '@/utils/signals'
 import { findGoLiveDate } from '@/utils/projectStats'
@@ -302,7 +304,7 @@ export default function TasksPage() {
     updateEntry, updateIncidentEntry, teamDirectory, contacts, clients,
     standaloneTasks, updateStandaloneTask, updateStandaloneTaskStatus,
     changeEntryDate, changeIncidentEntryDate, changeStandaloneTaskDate,
-    addStandaloneTask, moveEntryToPhase,
+    addStandaloneTask, moveEntryToPhase, cancelledTasks, cancelTasks,
   } = useAppStore()
   const { user, profile } = useAuthStore()
   const { addToast } = useToastStore()
@@ -313,10 +315,12 @@ export default function TasksPage() {
     [teamDirectory],
   )
 
-  const [view, setView] = useState<'kanban' | 'table' | 'capacity'>(() => {
+  const [view, setView] = useState<'kanban' | 'table' | 'capacity' | 'cancelled'>(() => {
     const fromUrl = new URLSearchParams(window.location.search).get('view')
-    if (fromUrl === 'kanban' || fromUrl === 'table' || fromUrl === 'capacity') return fromUrl
-    return (localStorage.getItem('pb-tasks-view') as 'kanban' | 'table' | 'capacity') ?? 'kanban'
+    if (fromUrl === 'kanban' || fromUrl === 'table' || fromUrl === 'capacity' || fromUrl === 'cancelled') return fromUrl
+    // Canceladas não é uma visão para "ficar": quem volta ao app cai de novo no trabalho do dia a dia.
+    const saved = localStorage.getItem('pb-tasks-view')
+    return saved === 'table' || saved === 'capacity' ? saved : 'kanban'
   })
   const [search, setSearch] = useState('')
   const [filterScope, setFilterScope] = useState<string[]>([])
@@ -335,6 +339,7 @@ export default function TasksPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkOwnersOpen, setBulkOwnersOpen] = useState(false)
   const [bulkOwners, setBulkOwners] = useState<EntryOwner[]>([])
+  const [bulkCancelOpen, setBulkCancelOpen] = useState(false)
 
   // ── Tracking table: grouping + inline edit (table view only) ─────────────
   const [groupBy, setGroupBy] = useState<'responsible' | 'origin' | 'none'>('responsible')
@@ -344,7 +349,7 @@ export default function TasksPage() {
   const [quickCreateName, setQuickCreateName] = useState('')
   const [dateSortMode, setDateSortMode] = useState<'none' | 'task' | 'parent'>('none')
 
-  useEffect(() => { localStorage.setItem('pb-tasks-view', view) }, [view])
+  useEffect(() => { if (view !== 'cancelled') localStorage.setItem('pb-tasks-view', view) }, [view])
 
   const [searchParams, setSearchParams] = useSearchParams()
   // Tira só o parâmetro já usado (o ?view= continua, para o atalho da barra saber em que visão você está).
@@ -360,7 +365,7 @@ export default function TasksPage() {
   // ?view=kanban|table|capacity (atalhos da barra superior) escolhe a visão; mudar de visão atualiza o endereço.
   useEffect(() => {
     const v = searchParams.get('view')
-    if ((v === 'kanban' || v === 'table' || v === 'capacity') && v !== view) setView(v)
+    if ((v === 'kanban' || v === 'table' || v === 'capacity' || v === 'cancelled') && v !== view) setView(v)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
   useEffect(() => {
@@ -474,6 +479,21 @@ export default function TasksPage() {
     }
     setSelected(new Set())
   }
+
+  function applyBulkCancel(reason: string, note: string) {
+    const ids = [...selected]
+    const done = cancelTasks(ids, reason, note)
+    setSelected(new Set())
+    setBulkCancelOpen(false)
+    addToast(done === 1 ? 'Tarefa cancelada. Ela está na aba Canceladas.' : `${done} tarefas canceladas. Elas estão na aba Canceladas.`, 'success')
+    if (done < ids.length) addToast(`${ids.length - done} subtarefa(s) não foram canceladas: cancele a tarefa principal.`, 'info')
+  }
+
+  // Canceladas: a mesma busca da página vale aqui.
+  const cancelledFiltered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return q ? cancelledTasks.filter((c) => c.entry.name.toLowerCase().includes(q) || (c.entry.description ?? '').toLowerCase().includes(q)) : cancelledTasks
+  }, [cancelledTasks, search])
 
   function applyBulkOwners() {
     for (const id of selected) {
@@ -873,13 +893,14 @@ export default function TasksPage() {
             { value: 'kanban', label: t('actions.viewKanban'), icon: <KanbanIcon className="w-3.5 h-3.5" /> },
             { value: 'table', label: t('actions.viewTable'), icon: <ListIcon className="w-3.5 h-3.5" /> },
             { value: 'capacity', label: 'Carga', icon: <UsersGroupIcon className="w-3.5 h-3.5" /> },
+            { value: 'cancelled', label: cancelledTasks.length > 0 ? `Canceladas (${cancelledTasks.length})` : 'Canceladas', icon: <ArchiveIcon className="w-3.5 h-3.5" /> },
           ]}
         />
         <div style={{ flex: 1 }} />
-        <span className="text-xs tabular-nums" style={{ color: 'var(--text-tertiary)' }}>{filteredCards.length} / {allCards.length}</span>
+        {view !== 'cancelled' && <span className="text-xs tabular-nums" style={{ color: 'var(--text-tertiary)' }}>{filteredCards.length} / {allCards.length}</span>}
 
         {view === 'table' && <ColumnsMenu columns={COLUMNS} isVisible={isVisible} onToggle={toggleColumn} />}
-        {view !== 'capacity' && (
+        {view !== 'capacity' && view !== 'cancelled' && (
           <SortMenu
             title="Ordenar e agrupar"
             groups={[
@@ -894,6 +915,7 @@ export default function TasksPage() {
             ]}
           />
         )}
+        {view !== 'cancelled' && (
         <FilterMenu
           toggles={[
             { label: 'Incluir projetos em backlog', checked: showBacklogProjectTasks, onChange: setShowBacklogProjectTasks },
@@ -951,6 +973,7 @@ export default function TasksPage() {
           </Field>
 
         </FilterMenu>
+        )}
         <Button size="sm" onClick={() => setNewTaskOpen(true)}>{t('addBtn.task')}</Button>
       </div>
 
@@ -968,7 +991,9 @@ export default function TasksPage() {
       )}
 
       {/* Content */}
-      {allCards.length === 0 ? (
+      {view === 'cancelled' ? (
+        <CancelledTasksView items={cancelledFiltered} />
+      ) : allCards.length === 0 ? (
         <SharedEmptyState
           icon={<CheckCircleIcon className="w-9 h-9" />}
           title={t('tasks.emptyTitle')}
@@ -1122,7 +1147,21 @@ export default function TasksPage() {
         >
           Alterar responsável
         </button>
+        <button
+          onClick={() => setBulkCancelOpen(true)}
+          className="text-xs px-2 py-1 rounded-[var(--radius-md)]"
+          style={{ background: 'rgba(255,255,255,0.15)' }}
+        >
+          Cancelar tarefas
+        </button>
       </SelectionBar>
+
+      <CancelTasksModal
+        open={bulkCancelOpen}
+        names={[...selected].map((id) => allCards.find((c) => c.id === id)?.name).filter((n): n is string => !!n)}
+        onConfirm={applyBulkCancel}
+        onClose={() => setBulkCancelOpen(false)}
+      />
 
       {bulkOwnersOpen && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.3)' }} onClick={() => setBulkOwnersOpen(false)}>

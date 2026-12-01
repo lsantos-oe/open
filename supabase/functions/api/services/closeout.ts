@@ -24,9 +24,9 @@ export async function openTasks(ctx: Ctx, kind: Kind, id: string) {
   await ensure(ctx, kind, id);
   const rows = kind === "project"
     ? await ctx.tx`select id, name, status, planned_end, responsible from entries
-                   where project_id = ${id} and type = 'task' and coalesce(status, 'pending') <> 'done' order by planned_end nulls last, name`
+                   where project_id = ${id} and cancelled_at is null and type = 'task' and coalesce(status, 'pending') <> 'done' order by planned_end nulls last, name`
     : await ctx.tx`select id, name, status, planned_end, responsible from entries
-                   where incident_id = ${id} and type = 'task' and coalesce(status, 'pending') <> 'done' order by planned_end nulls last, name`;
+                   where incident_id = ${id} and cancelled_at is null and type = 'task' and coalesce(status, 'pending') <> 'done' order by planned_end nulls last, name`;
   return rows.map((r) => ({ Id: r.id, Name: r.name, Status: r.status, PlannedEnd: r.planned_end, Responsible: r.responsible }));
 }
 
@@ -39,7 +39,7 @@ export async function completeOpenTasks(ctx: Ctx, kind: Kind, id: string, body: 
   const rows = await ctx.tx.unsafe(
     `update public.entries set status = 'done', status_override = true, actual_end = $2::date,
             last_activity_at = now(), updated_by = $3
-     where ${col} = $1 and type = 'task' and coalesce(status, 'pending') <> 'done'
+     where ${col} = $1 and cancelled_at is null and type = 'task' and coalesce(status, 'pending') <> 'done'
        ${only ? "and id = any($4::uuid[])" : ""}
      returning id`,
     only ? [id, ctx.today, ctx.user.id, only] : [id, ctx.today, ctx.user.id],

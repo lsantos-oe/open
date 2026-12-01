@@ -12,7 +12,7 @@ import {
   AppSettings, ProjectTemplate, IncidentTemplate, AppLanguage, EntryStatus, RiskFlag, Workdays,
   OpenPoint, MeetingLog, MeetingItem, HistoryEntry, HistoryEventType, DiaryComment, FileAttachment,
   Client, ClientContact, ClientGroup, ClientCsAssignment, ClientStatus,
-  Incident, IncidentStatus, EntryOwner, ReportLink,
+  Incident, IncidentStatus, EntryOwner, ReportLink, CancelledTask,
 } from '@/types'
 import { applyDateChange } from '@/utils/dateEngine'
 import { applyIsCritical } from '@/utils/criticalPath'
@@ -39,7 +39,7 @@ import {
   storeIncidentToDb,
   dbEntryToStorePartial,
 } from '@/utils/dbConversions'
-import type { DbProjectFull, DbProfile, DbInvitedUser, DbNotification, DbComment, UserRole } from '@/types/database'
+import type { DbProjectFull, DbProfile, DbInvitedUser, DbNotification, DbComment, DbEntry, UserRole } from '@/types/database'
 import type { DbIncidentFull } from '@/utils/dbConversions'
 
 export type DiaryScope = { type: 'project'; id: string } | { type: 'incident'; id: string }
@@ -246,6 +246,14 @@ interface AppStore {
   /** Conclui as tarefas escolhidas (status Concluído, Fim real = hoje, no relógio de quem agiu) e tira o item da fila. */
   completeTasks: (target: CloseOutTarget, entryIds: string[]) => void
   deleteStandaloneTask: (entryId: string) => void
+  /** Tarefas canceladas: ficam fora de projetos/incidentes/tarefas soltas (e dos números), inteiras, até serem restauradas. */
+  cancelledTasks: CancelledTask[]
+  cancelledTasksLoaded: boolean
+  loadCancelledTasks: () => Promise<void>
+  /** Cancela tarefas (linhas próprias; subtarefas vão junto da tarefa-mãe). Devolve quantas foram canceladas. */
+  cancelTasks: (entryIds: string[], reason: string, note?: string) => number
+  /** Restaura canceladas: para a etapa em que estavam ('original') ou para a etapa escolhida. */
+  restoreTasks: (entryIds: string[], target: 'original' | EntryStatus) => void
   updateStandaloneTaskStatus: (entryId: string, status: EntryStatus) => void
   changeStandaloneTaskDate: (entryId: string, field: 'plannedStart' | 'plannedEnd' | 'plannedDate' | 'actualStart' | 'actualEnd', value: string) => void
 
@@ -739,6 +747,8 @@ export const useAppStore = create<AppStore>()(
       incidentsLoading: false,
       standaloneTasks: [],
       standaloneTasksLoaded: false,
+      cancelledTasks: [],
+      cancelledTasksLoaded: false,
       closeOutQueue: [],
       settings: {
         holidays: [],
@@ -1125,7 +1135,8 @@ export const useAppStore = create<AppStore>()(
           const entryIds = entryRows.map((e) => e.id)
           const { data: commentRows } = await supabase.from('comments').select('*').in('entry_id', entryIds)
           const comments = commentRows ?? []
-          const standaloneTasks = entryRows.map((row) => dbEntryToStorePartial(row, comments))
+          // As canceladas ficam na lista própria (loadCancelledTasks), fora das tarefas soltas.
+          const standaloneTasks = entryRows.filter((row) => !row.cancelled_at).map((row) => dbEntryToStorePartial(row, comments))
           set({ standaloneTasks, standaloneTasksLoaded: true })
         } catch (err) {
           useToastStore.getState().addToast(err instanceof Error ? err.message : 'Erro ao carregar tarefas soltas')
@@ -3963,6 +3974,148 @@ export const useAppStore = create<AppStore>()(
           const { error } = await supabase.from('entries').delete().eq('id', entryId)
           if (error) throw new Error(error.message)
         }, () => set({ standaloneTasks: prev }))
+      },
+
+      async loadCancelledTasks() {
+        try {
+          const { data: rows, error } = await supabase
+            .from('entries')
+            .select('*')
+            .not('cancelled_at', 'is', null)
+            .order('cancelled_at', { ascending: false })
+          // Sem a migração das canceladas (coluna ainda não existe) não há o que listar: segue sem barulho.
+          if (error) { console.warn('Tarefas canceladas indisponíveis:', error.message); set({ cancelledTasks: [], cancelledTasksLoaded: true }); return }
+          const entryRows = (rows ?? []) as DbEntry[]
+          const comments: DbComment[] = []
+          const ids = entryRows.map((r) => r.id)
+          for (let i = 0; i < ids.length; i += 80) {
+            const { data } = await supabase.from('comments').select('*').in('entry_id', ids.slice(i, i + 80))
+            comments.push(...((data ?? []) as DbComment[]))
+          }
+          const cancelledTasks: CancelledTask[] = entryRows.map((row) => ({
+            entry: dbEntryToStorePartial(row, comments),
+            projectId: row.project_id ?? undefined,
+            phaseId: row.phase_id ?? undefined,
+            incidentId: row.incident_id ?? undefined,
+          }))
+          set({ cancelledTasks, cancelledTasksLoaded: true })
+        } catch (err) {
+          console.warn('Tarefas canceladas indisponíveis:', err)
+          set({ cancelledTasksLoaded: true })
+        }
+      },
+
+      cancelTasks(entryIds, reason, note) {
+        const state = get()
+        const userId = getUserId()
+        const nowTs = new Date().toISOString()
+        const cleanNote = note?.trim() || undefined
+        const wanted = new Set(entryIds)
+        const found: CancelledTask[] = []
+        const stamp = (e: Entry): Entry => ({
+          ...e,
+          cancellation: { at: nowTs, byId: userId, reason, note: cleanNote, fromStatus: e.status },
+        })
+
+        const prev = { projects: state.projects, incidents: state.incidents, standaloneTasks: state.standaloneTasks, cancelledTasks: state.cancelledTasks }
+        const projects = state.projects.map((p) => {
+          if (!p.phases.some((ph) => ph.entries.some((e) => wanted.has(e.id)))) return p
+          return refreshCriticalPath({
+            ...p,
+            phases: p.phases.map((ph) => {
+              const gone = ph.entries.filter((e) => wanted.has(e.id))
+              if (gone.length === 0) return ph
+              for (const e of gone) found.push({ entry: stamp(e), projectId: p.id, phaseId: ph.id })
+              return { ...ph, entries: ph.entries.filter((e) => !wanted.has(e.id)) }
+            }),
+          })
+        })
+        const incidents = state.incidents.map((i) => {
+          const gone = i.entries.filter((e) => wanted.has(e.id))
+          if (gone.length === 0) return i
+          for (const e of gone) found.push({ entry: stamp(e), incidentId: i.id })
+          return refreshIncidentCriticalPath({ ...i, entries: i.entries.filter((e) => !wanted.has(e.id)) })
+        })
+        const goneStandalone = state.standaloneTasks.filter((e) => wanted.has(e.id))
+        for (const e of goneStandalone) found.push({ entry: stamp(e) })
+        const standaloneTasks = goneStandalone.length > 0
+          ? refreshStandaloneCriticalPath(state.standaloneTasks.filter((e) => !wanted.has(e.id)))
+          : state.standaloneTasks
+
+        if (found.length === 0) return 0
+        set({ projects, incidents, standaloneTasks, cancelledTasks: [...found, ...state.cancelledTasks] })
+
+        sync(async () => {
+          const results = await Promise.all(found.map((c) => supabase.from('entries').update({
+            cancelled_at: nowTs,
+            cancelled_by: userId,
+            cancel_reason: reason,
+            cancel_note: cleanNote ?? null,
+            cancelled_from_status: c.entry.status,
+            updated_at: nowTs,
+          }).eq('id', c.entry.id)))
+          const failed = results.find((r) => r.error)
+          if (failed?.error) throw new Error(failed.error.message)
+        }, () => set(prev))
+        return found.length
+      },
+
+      restoreTasks(entryIds, target) {
+        const state = get()
+        const nowTs = new Date().toISOString()
+        const wanted = new Set(entryIds)
+        const items = state.cancelledTasks.filter((c) => wanted.has(c.entry.id))
+        if (items.length === 0) return
+
+        const prev = { projects: state.projects, incidents: state.incidents, standaloneTasks: state.standaloneTasks, cancelledTasks: state.cancelledTasks }
+        // A tarefa volta como estava: só muda a etapa se for escolhida outra (aí vale como escolha manual, com as datas reais da transição).
+        const revive = (c: CancelledTask): { entry: Entry; dbPatch: Record<string, unknown> } => {
+          const from = c.entry.cancellation?.fromStatus ?? c.entry.status
+          const wantStatus = target === 'original' ? from : target
+          const base: Entry = { ...c.entry, status: from, cancellation: undefined, lastActivityAt: nowTs }
+          const dbPatch: Record<string, unknown> = {
+            cancelled_at: null, cancelled_by: null, cancel_reason: null, cancel_note: null, cancelled_from_status: null,
+            updated_at: nowTs, last_activity_at: nowTs,
+          }
+          if (wantStatus === from) return { entry: base, dbPatch }
+          const patch: Partial<Entry> = { status: wantStatus, statusOverride: true }
+          const dates = applyStatusTransitionDates(base, patch)
+          const entry = { ...base, ...patch, ...dates }
+          Object.assign(dbPatch, {
+            status: entry.status,
+            status_override: true,
+            actual_start: entry.actualStart ?? null,
+            actual_end: entry.actualEnd ?? null,
+          })
+          return { entry, dbPatch }
+        }
+        const revived = items.map((c) => ({ c, ...revive(c) }))
+
+        const projects = state.projects.map((p) => {
+          const mine = revived.filter((r) => r.c.projectId === p.id && r.c.phaseId && p.phases.some((ph) => ph.id === r.c.phaseId))
+          if (mine.length === 0) return p
+          return refreshCriticalPath({
+            ...p,
+            phases: p.phases.map((ph) => {
+              const add = mine.filter((r) => r.c.phaseId === ph.id).map((r) => r.entry)
+              return add.length === 0 ? ph : { ...ph, entries: [...ph.entries, ...add].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)) }
+            }),
+          })
+        })
+        const incidents = state.incidents.map((i) => {
+          const add = revived.filter((r) => r.c.incidentId === i.id).map((r) => r.entry)
+          return add.length === 0 ? i : refreshIncidentCriticalPath({ ...i, entries: [...i.entries, ...add].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)) })
+        })
+        const addStandalone = revived.filter((r) => !r.c.projectId && !r.c.incidentId).map((r) => r.entry)
+        const standaloneTasks = addStandalone.length > 0 ? refreshStandaloneCriticalPath([...addStandalone, ...state.standaloneTasks]) : state.standaloneTasks
+
+        set({ projects, incidents, standaloneTasks, cancelledTasks: state.cancelledTasks.filter((c) => !wanted.has(c.entry.id)) })
+
+        sync(async () => {
+          const results = await Promise.all(revived.map((r) => supabase.from('entries').update(r.dbPatch).eq('id', r.entry.id)))
+          const failed = results.find((r) => r.error)
+          if (failed?.error) throw new Error(failed.error.message)
+        }, () => set(prev))
       },
 
       updateStandaloneTaskStatus(entryId, status) {

@@ -1,4 +1,4 @@
-// GERADO por tools/sync-domain.ts — NÃO EDITAR. Origem: src/types/index.ts (sha256 dba243a9ed4e4f1fded1ca9465fd1bc30deb7d1ea6f8371438d26609111d21bd)
+// GERADO por tools/sync-domain.ts — NÃO EDITAR. Origem: src/types/index.ts (sha256 59c4b6a4fa898cc9dd23396e11a644818652150379b423124cfd5005fcc584d7)
 export type EntryType = 'task' | 'milestone' | 'meeting'
 export type RiskFlag = 'none' | 'warning' | 'critical'
 export type EntryStatus = 'pending' | 'todo' | 'in_progress' | 'validation' | 'done' | 'blocked' | 'overdue'
@@ -93,6 +93,26 @@ export interface Entry {
    *  the store actions that represent that activity, never by a blanket
    *  "any write" trigger. Powers the "parado" (stalled) signal. */
   lastActivityAt?: string
+  /** Preenchido só em tarefa cancelada (que fica fora de projetos/incidentes/tarefas soltas, na lista de canceladas). */
+  cancellation?: EntryCancellation
+}
+
+/** Por que, quando, por quem e de que etapa a tarefa foi cancelada. */
+export interface EntryCancellation {
+  at: string
+  byId?: string
+  reason: string
+  note?: string
+  /** Etapa que a tarefa tinha ao ser cancelada — para onde ela volta ao restaurar "para a original". */
+  fromStatus: EntryStatus
+}
+
+/** Tarefa cancelada + onde ela morava (para voltar ao mesmo lugar). */
+export interface CancelledTask {
+  entry: Entry
+  projectId?: string
+  phaseId?: string
+  incidentId?: string
 }
 
 export interface Phase {

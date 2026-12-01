@@ -11,6 +11,7 @@ import { useToastStore } from '@/stores/useToastStore'
 import { Entry, EntryOwner, EntryType, EntryStatus, RiskFlag, Link, TeamMember } from '@/types'
 import { contactsForClients, contactsForClient } from '@/utils/contacts'
 import { Modal } from '@/components/ui/Modal'
+import { CancelTasksModal } from '@/components/tasks/CancelTasksModal'
 import { Button } from '@/components/ui/Button'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { MultiSelect } from '@/components/ui/MultiSelect'
@@ -201,7 +202,7 @@ export default function EntryModal({
   const {
     projects, clients, contacts, teamDirectory,
     addEntry, addUnassignedEntry, addSubtask, updateEntry, deleteEntry, moveEntryToPhase, moveEntryToUnassignedPhase,
-    addStandaloneTask, updateStandaloneTask, deleteStandaloneTask, changeStandaloneTaskDate,
+    addStandaloneTask, updateStandaloneTask, deleteStandaloneTask, changeStandaloneTaskDate, cancelTasks,
   } = useAppStore()
   const { addToast } = useToastStore()
   const navigate = useNavigate()
@@ -594,6 +595,16 @@ export default function EntryModal({
     onClose()
   }
 
+  const [cancelOpen, setCancelOpen] = useState(false)
+  function handleCancelTask(reason: string, note: string) {
+    if (!entry) return
+    const done = cancelTasks([entry.id], reason, note)
+    setCancelOpen(false)
+    if (done === 0) { addToast('Subtarefa não pode ser cancelada sozinha: cancele a tarefa principal.', 'info'); return }
+    addToast('Tarefa cancelada. Ela está na aba Canceladas, em Tarefas.', 'success')
+    onClose()
+  }
+
   function handleDelete() {
     if (!entry) return
     if (!origProjectId) deleteStandaloneTask(entry.id)
@@ -628,7 +639,12 @@ export default function EntryModal({
       {isEdit && (
         <div className="flex-1 flex items-center gap-2 min-w-0">
           {deleteStep === 'idle' ? (
-            <TrashButton label={t('entry.deleteEntry')} onClick={() => setDeleteStep('confirm')} />
+            <>
+              <TrashButton label={t('entry.deleteEntry')} onClick={() => setDeleteStep('confirm')} />
+              {(entry?.type === 'task' || entry?.type === 'meeting') && showComments && (
+                <Button variant="ghost" size="sm" onClick={() => setCancelOpen(true)}>Cancelar tarefa</Button>
+              )}
+            </>
           ) : (
             <>
               {dependentCount > 0 && (
@@ -645,6 +661,7 @@ export default function EntryModal({
       <Button onClick={isEdit ? handleSaveEdit : handleSaveCreate} disabled={!canSave}>
         {isEdit ? t('entry.saveChanges') : t('actions.create')}
       </Button>
+      <CancelTasksModal open={cancelOpen} names={entry ? [entry.name] : []} onConfirm={handleCancelTask} onClose={() => setCancelOpen(false)} />
     </div>
   )
 

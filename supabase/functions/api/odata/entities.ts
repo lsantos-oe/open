@@ -42,7 +42,7 @@ const taskNavs: Nav[] = [
     target: "Tasks",
     many: true,
     from: (c) => `public.entries ${c}`,
-    where: (p, c) => `${p}.depends_on ? ${c}.id::text`,
+    where: (p, c) => `${p}.depends_on ? ${c}.id::text and ${c}.cancelled_at is null`,
   },
   { name: "DelayLogs", target: "DelayLogs", many: true, from: (c) => `public.delay_log ${c}`, where: (p, c) => `${c}.entry_id = ${p}.id` },
 ];
@@ -53,6 +53,8 @@ const Tasks: EntitySet = {
   description:
     "Tarefas, marcos (Milestone) e reuniões (Meeting). Uma tarefa vive em um projeto (com fase), em um incidente, ou é avulsa (Standalone, opcionalmente ligada a um cliente).",
   from: (a) => `public.entries ${a}`,
+  // Tarefa cancelada sai das listas e dos números (fica no banco, inteira, e volta ao ser restaurada no app).
+  base: (a) => `${a}.cancelled_at is null`,
   props: [
     p("Id", "Edm.Guid", "id", { key: true, nullable: false }),
     codeProp(),
@@ -134,14 +136,14 @@ const Tasks: EntitySet = {
 };
 
 // ─── Projects ───────────────────────────────────────────────────────────────
-const projEntries = (a: string) => `public.entries e where e.project_id = ${a}.id`;
+const projEntries = (a: string) => `public.entries e where e.project_id = ${a}.id and e.cancelled_at is null`;
 const progressSql = (a: string) =>
   `(select round(100.0 * sum(x.d) / nullif(count(*), 0))::int from (
      select (e.status = 'done')::int as d from ${projEntries(a)} and e.hidden_from_plan is not true
      union all
      select ((s.value->>'status') = 'done')::int from public.entries e
        cross join lateral jsonb_array_elements(case when jsonb_typeof(e.subtasks) = 'array' then e.subtasks else '[]'::jsonb end) s
-       where e.project_id = ${a}.id and e.hidden_from_plan is not true) x)`;
+       where e.project_id = ${a}.id and e.cancelled_at is null and e.hidden_from_plan is not true) x)`;
 
 const Projects: EntitySet = {
   name: "Projects",
@@ -178,10 +180,10 @@ const Projects: EntitySet = {
     p("GoLiveDate", "Edm.Date", (a) =>
       `coalesce(
         (select e.planned_date from public.entries e left join public.phases ph on ph.id = e.phase_id
-          where e.project_id = ${a}.id and e.type = 'milestone' and (lower(e.name) like '%go live%' or lower(e.name) like '%go-live%')
+          where e.project_id = ${a}.id and e.cancelled_at is null and e.type = 'milestone' and (lower(e.name) like '%go live%' or lower(e.name) like '%go-live%')
           order by ph."order" nulls last, e."order" limit 1),
         (select e.planned_date from public.entries e left join public.phases ph on ph.id = e.phase_id
-          where e.project_id = ${a}.id and e.type = 'milestone' order by ph."order" desc nulls last, e."order" desc limit 1))`,
+          where e.project_id = ${a}.id and e.cancelled_at is null and e.type = 'milestone' order by ph."order" desc nulls last, e."order" desc limit 1))`,
       { computed: true, description: "Marco 'Go live' (ou o último marco do plano)." }),
     p("VarianceDays", "Edm.Int32", () => "null", {
       computed: true,
@@ -242,7 +244,7 @@ const Projects: EntitySet = {
       target: "Tasks",
       many: true,
       from: (c) => `public.entries ${c}`,
-      where: (p, c) => `${c}.project_id = ${p}.id`,
+      where: (p, c) => `${c}.project_id = ${p}.id and ${c}.cancelled_at is null`,
     },
     { name: "Risks", target: "Risks", many: true, from: (c) => `public.risks ${c}`, where: (p, c) => `${c}.project_id = ${p}.id` },
     {
@@ -325,7 +327,7 @@ const Phases: EntitySet = {
       target: "Tasks",
       many: true,
       from: (c) => `public.entries ${c}`,
-      where: (p, c) => `${c}.phase_id = ${p}.id`,
+      where: (p, c) => `${c}.phase_id = ${p}.id and ${c}.cancelled_at is null`,
       orderBy: (c) => `${c}."order"`,
     },
   ],
@@ -388,7 +390,7 @@ const Clients: EntitySet = {
       target: "Tasks",
       many: true,
       from: (c) => `public.entries ${c}`,
-      where: (p, c) => `${p}.id = any(coalesce(${c}.client_ids, '{}'::uuid[])) and ${c}.project_id is null and ${c}.incident_id is null`,
+      where: (p, c) => `${p}.id = any(coalesce(${c}.client_ids, '{}'::uuid[])) and ${c}.project_id is null and ${c}.incident_id is null and ${c}.cancelled_at is null`,
     },
     {
       name: "Groups",
@@ -724,7 +726,7 @@ const Incidents: EntitySet = {
       target: "Tasks",
       many: true,
       from: (c) => `public.entries ${c}`,
-      where: (p, c) => `${c}.incident_id = ${p}.id`,
+      where: (p, c) => `${c}.incident_id = ${p}.id and ${c}.cancelled_at is null`,
     },
     {
       name: "OpenPoints",
