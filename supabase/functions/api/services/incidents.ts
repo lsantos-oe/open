@@ -4,6 +4,7 @@ import type { Ctx } from "../lib/context.ts";
 import { notFound, validation } from "../lib/errors.ts";
 import { Enums } from "../odata/edm.ts";
 import { completeOpenTasks } from "./closeout.ts";
+import { createTask } from "./tasks.ts";
 import type { EntryOwner } from "../domain/types.ts";
 import {
   addHistory,
@@ -31,6 +32,10 @@ export const IncidentCreate = z.object({
   Deadline: IsoDate.optional(),
   ClientIds: z.array(Guid).max(20).optional(),
   ProjectIds: z.array(Guid).max(20).optional(),
+  MirrorTask: z.boolean().optional().describe(
+    "Cria junto a tarefa-espelho da resolução: uma tarefa já dentro do incidente, com o mesmo Owner (executor), Deadline e Description. " +
+      "PERGUNTE à pessoa se quer antes de gravar: true cria, false não cria (omitido = não cria).",
+  ),
 }).strict();
 
 export const IncidentPatch = z.object({
@@ -70,6 +75,9 @@ async function ensureIds(ctx: Ctx, table: "clients" | "projects", ids: string[],
   if (found.length !== ids.length) throw validation(`Algum Id em ${target} não existe.`, target);
 }
 
+/** Nome da tarefa-espelho — mesma regra do app (src/utils/mirrorTask.ts). */
+export const mirrorTaskName = (title: string) => `Resolver incidente: ${title.trim()}`.slice(0, 300);
+
 export async function createIncident(ctx: Ctx, body: unknown): Promise<string> {
   const d = parseBody(IncidentCreate, body);
   const owner = await resolveOwner(ctx, d.Owner);
@@ -92,6 +100,18 @@ export async function createIncident(ctx: Ctx, body: unknown): Promise<string> {
   } returning id`;
   for (const c of clientIds) await ctx.tx`insert into incident_clients (incident_id, client_id) values (${r.id}, ${c})`;
   for (const p of projectIds) await ctx.tx`insert into incident_projects (incident_id, project_id) values (${r.id}, ${p})`;
+  if (d.MirrorTask) {
+    // Mesma regra do app: executor = Owner do incidente; com prazo, começa hoje (ou no prazo, se já passou) e termina no prazo.
+    const end = d.Deadline;
+    const start = end ? (ctx.today < end ? ctx.today : end) : undefined;
+    await createTask(ctx, {
+      Name: mirrorTaskName(d.Title),
+      IncidentId: r.id,
+      Owners: [{ ...d.Owner, Kind: "Executor" }],
+      ...(d.Description ? { Description: d.Description.slice(0, 50_000) } : {}),
+      ...(start && end ? { PlannedStart: start, PlannedEnd: end } : {}),
+    });
+  }
   return r.id;
 }
 

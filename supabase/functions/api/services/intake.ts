@@ -60,6 +60,8 @@ const IncidentItem = z.object({
   Owner: OwnerInput,
   Description: z.string().optional(),
   Deadline: IsoDate.optional(),
+  /** Cria junto a tarefa-espelho da resolução (mesmo Owner, Deadline e Description). Pergunte à pessoa. */
+  MirrorTask: z.boolean().optional(),
   ClientRefs: z.array(Ref).optional(),
   ClientIds: z.array(Guid).optional(),
   ProjectRefs: z.array(Ref).optional(),
@@ -255,10 +257,20 @@ export async function runIntake(ctx: Ctx, body: unknown) {
       const warnings: string[] = [];
       const [dup] = await ctx.tx`select id from incidents where lower(title) = lower(${it.Title}) and status not in ('resolved','closed') limit 1`;
       if (dup) warnings.push(`Já existe incidente aberto com o mesmo título (${dup.id}).`);
+      if (it.MirrorTask === undefined) warnings.push("Pergunte à pessoa se quer a tarefa-espelho da resolução e informe MirrorTask=true ou false.");
       const { Kind: _k, Ref: _r, ClientRefs: _c, ProjectRefs: _p, ...rest } = it;
       const id = await createIncident(ctx, { ...rest, ClientIds: clientIds, ProjectIds: projectIds });
       setRef(it.Ref, "Incident", id);
-      plan.push({ Ref: it.Ref, Kind: "Incident", Action: "Create", Id: id, Name: it.Title, Link: uiLink.incident(id), Warnings: warnings.length ? warnings : undefined });
+      plan.push({
+        Ref: it.Ref,
+        Kind: "Incident",
+        Action: "Create",
+        Id: id,
+        Name: it.Title,
+        Link: uiLink.incident(id),
+        Detail: it.MirrorTask ? "com tarefa-espelho da resolução" : undefined,
+        Warnings: warnings.length ? warnings : undefined,
+      });
     } else {
       const projectId = it.ProjectId ?? (it.ProjectRef ? fromRef(it.ProjectRef, "Project", "ProjectRef") : undefined);
       const incidentId = it.IncidentId ?? (it.IncidentRef ? fromRef(it.IncidentRef, "Incident", "IncidentRef") : undefined);

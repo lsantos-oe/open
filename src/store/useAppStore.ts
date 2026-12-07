@@ -2,6 +2,7 @@ import { taskLink } from '@/utils/notificationLinks'
 import { isDocumentationName } from '@/utils/documentation'
 import { CloseOutTarget, isClosingIncidentStatus, localTodayISO, openTasksOfIncident, openTasksOfProject } from '@/utils/closeOut'
 import { normalizeEntryClients } from '@/utils/entryClients'
+import { buildMirrorTask } from '@/utils/mirrorTask'
 import { normalizeGroupName } from '@/utils/clientGroups'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
@@ -212,7 +213,9 @@ interface AppStore {
   removeCsAssignment: (clientId: string, assignmentId: string) => void
 
   // Incidents (Sustentação)
-  createIncident: (data: { title: string; description?: string; owner?: EntryOwner; priority: 'low' | 'medium' | 'high'; impact: 'low' | 'medium' | 'high'; deadline?: string; clientIds?: string[]; projectIds?: string[] }) => string
+  createIncident: (data: { title: string; description?: string; owner?: EntryOwner; priority: 'low' | 'medium' | 'high'; impact: 'low' | 'medium' | 'high'; deadline?: string; clientIds?: string[]; projectIds?: string[]
+    /** Cria junto a tarefa-espelho da resolução (mesmo prazo e responsável; sem responsável, quem está criando). */
+    mirrorTask?: boolean }) => string
   updateIncident: (id: string, patch: Partial<Incident>) => void
   deleteIncident: (id: string) => void
   updateIncidentStatus: (id: string, status: IncidentStatus) => void
@@ -3597,6 +3600,16 @@ export const useAppStore = create<AppStore>()(
       createIncident(data) {
         const id = uuid()
         const now = new Date().toISOString()
+        let mirror: Entry | undefined
+        if (data.mirrorTask) {
+          const { user, profile } = useAuthStore.getState()
+          const me: EntryOwner | undefined = user?.id ? { id: uuid(), type: 'member', memberId: user.id, name: profile?.name ?? user.email ?? '' } : undefined
+          const { settings } = get()
+          mirror = buildMirrorTask(
+            { title: data.title, description: data.description, owner: data.owner, deadline: data.deadline },
+            { id: uuid(), today: localTodayISO(), holidays: settings.holidays, workdays: settings.workdays, fallbackOwner: me, nowIso: now },
+          )
+        }
         const newIncident: Incident = {
           id,
           title: data.title,
@@ -3610,7 +3623,7 @@ export const useAppStore = create<AppStore>()(
           clientIds: data.clientIds ?? [],
           projectIds: data.projectIds ?? [],
           stakeholders: [],
-          entries: [],
+          entries: mirror ? [mirror] : [],
           openPoints: [],
           history: [],
           createdAt: now,
@@ -3625,6 +3638,15 @@ export const useAppStore = create<AppStore>()(
           }
           if (newIncident.projectIds.length > 0) {
             await supabase.from('incident_projects').insert(newIncident.projectIds.map((projectId) => ({ incident_id: id, project_id: projectId })))
+          }
+          // Depois do incidente gravado (a tarefa aponta para ele), na mesma sequência.
+          if (mirror) {
+            const { error: me } = await supabase.from('entries').insert(storeEntryToDb(mirror, null, null, userId, id))
+            if (me) {
+              // O incidente já está gravado: só a tarefa-espelho sai da memória, e a pessoa é avisada.
+              set((s) => ({ incidents: mutateIncident(s.incidents, id, (i) => ({ ...i, entries: i.entries.filter((e) => e.id !== mirror!.id) })) }))
+              useToastStore.getState().addToast(`Incidente criado, mas a tarefa-espelho não pôde ser criada: ${me.message}`)
+            }
           }
         }, () => set((s) => ({ incidents: s.incidents.filter((i) => i.id !== id) })))
         return id

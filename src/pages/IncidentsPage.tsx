@@ -179,6 +179,9 @@ export default function IncidentsPage() {
   const [deadline, setDeadline] = useState('')
   const [templateId, setTemplateId] = useState('')
   const [description, setDescription] = useState('')
+  // Pergunta "criar a tarefa-espelho?": a última resposta fica guardada (começa marcada).
+  const [mirror, setMirror] = useState<boolean>(() => { try { return localStorage.getItem('pb-incident-mirror') !== '0' } catch { return true } })
+  useEffect(() => { try { localStorage.setItem('pb-incident-mirror', mirror ? '1' : '0') } catch { /* sem armazenamento: segue */ } }, [mirror])
   const [descKey, setDescKey] = useState(0) // o editor só lê o texto inicial ao montar: abrir o modal ou trocar de template o remonta
 
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -323,6 +326,7 @@ export default function IncidentsPage() {
       clientIds: newClientIds,
       projectIds: newProjectIds,
       owner: newOwners[0],
+      mirrorTask: mirror,
     })
     for (const stakeholder of newStakeholders) addIncidentStakeholder(id, stakeholder)
     const tpl = settings.incidentTemplates.find((t) => t.id === templateId)
@@ -646,6 +650,19 @@ export default function IncidentsPage() {
           <Field label={t('incident.deadline')}>
             <Input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
           </Field>
+          <label className="flex items-start gap-2.5 p-3 rounded-[var(--radius-lg)] cursor-pointer" style={{ background: 'var(--surface-subtle)' }}>
+            <input
+              type="checkbox"
+              checked={mirror}
+              onChange={(e) => setMirror(e.target.checked)}
+              className="mt-0.5 rounded border-[var(--border-strong)] accent-[var(--text-primary)]"
+            />
+            <span className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+              <span className="font-medium" style={{ color: 'var(--text-primary)' }}>Criar a tarefa-espelho da resolução</span>
+              <br />
+              Uma tarefa já nasce neste incidente, com o mesmo responsável, prazo e descrição, para acompanhar a resolução.
+            </span>
+          </label>
         </div>
       </Modal>
 

@@ -9,7 +9,7 @@ import { requireScope } from "../lib/auth.ts";
 import { config } from "../lib/config.ts";
 import { type Ctx, makeCtx } from "../lib/context.ts";
 import { admin, withUser } from "../lib/db.ts";
-import { ApiError } from "../lib/errors.ts";
+import { ApiError, validation } from "../lib/errors.ts";
 import { abortIdempotent, beginIdempotent, finishIdempotent } from "../lib/idempotency.ts";
 import { Enums } from "../odata/edm.ts";
 import { getSet, SETS } from "../odata/entities.ts";
@@ -576,7 +576,26 @@ function buildServer(user: AuthUser, root: string): McpServer {
   );
   writeTool("add_task_comment", "Comentar na tarefa", "Adiciona comentário (menção: [@Nome](open:user/<id>)).", { id: guid, ...tasks.CommentInput.shape }, W, (ctx, a) => tasks.addComment(ctx, a.id, strip(a)), readBack("Comments"));
 
-  writeTool("create_incident", "Criar incidente", "Abre incidente de sustentação (Owner obrigatório)." + PERSON_NOTE, incidents.IncidentCreate.shape, W, (ctx, a) => incidents.createIncident(ctx, strip(a)), readBack("Incidents"));
+  writeTool(
+    "create_incident",
+    "Criar incidente",
+    "Abre incidente de sustentação (Owner obrigatório)." + PERSON_NOTE +
+      " ANTES de gravar, PERGUNTE à pessoa se quer a tarefa-espelho da resolução (uma tarefa já dentro do incidente, com o mesmo Owner, Deadline e Description) e envie a resposta em MirrorTask (true/false). A gravação (dryRun=false) é recusada sem essa resposta.",
+    incidents.IncidentCreate.shape,
+    W,
+    (ctx, a) => {
+      if (a.MirrorTask === undefined && !ctx.dryRun) {
+        throw validation("Pergunte à pessoa se ela quer a tarefa-espelho da resolução e reenvie com MirrorTask=true (cria) ou MirrorTask=false (não cria).", "MirrorTask");
+      }
+      return incidents.createIncident(ctx, strip(a));
+    },
+    async (ctx, id, a) => {
+      const inc = await readOne(ctx, getSet("Incidents"), String(id), parseOptions((k) => (k === "$expand" ? "Tasks($select=Id,Code,Name,PlannedStart,PlannedEnd,Responsible,Status)" : undefined)));
+      return a.MirrorTask === undefined
+        ? { ...inc, Pergunta: "Deseja criar também a tarefa-espelho da resolução (mesmo prazo, responsável e descrição)? Responda e reenvie com MirrorTask=true ou false." }
+        : inc;
+    },
+  );
   writeTool("update_incident", "Atualizar incidente", "Altera incidente (título, prioridade, impacto, owner, prazo, descrição, status).", { id: guid, ...incidents.IncidentPatch.shape }, W, (ctx, a) => incidents.updateIncident(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("Incidents")(ctx, a.id));
   writeTool("set_incident_status", "Mudar status do incidente", "Open, InProgress, WaitingOnClient, Resolved, Closed (avisa owner e stakeholders).", { id: guid, ...incidents.IncidentStatusInput.shape }, WD, (ctx, a) => incidents.setIncidentStatus(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("Incidents")(ctx, a.id));
   writeTool(
@@ -712,6 +731,11 @@ function buildServer(user: AuthUser, root: string): McpServer {
     annotations: W,
   }, async (a) => {
     requireScope(user, "write");
+    // Incidente novo: a pessoa precisa ter respondido se quer a tarefa-espelho da resolução.
+    const semResposta = (a.Items as Any[]).filter((it) => it?.Kind === "Incident" && it.MirrorTask === undefined).map((it) => it.Title ?? it.Ref ?? "?");
+    if (semResposta.length) {
+      throw validation(`Pergunte à pessoa se quer a tarefa-espelho da resolução nos incidentes (${semResposta.join("; ")}) e reenvie com MirrorTask=true ou false em cada um.`, "Items");
+    }
     let start: Awaited<ReturnType<typeof beginIdempotent>> | undefined;
     if (a.idempotencyKey) {
       start = await beginIdempotent(user.id, `mcp:${a.idempotencyKey}`, `intake ${JSON.stringify(a.Items)}`);

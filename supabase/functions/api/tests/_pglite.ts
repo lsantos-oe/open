@@ -1,7 +1,7 @@
 // Banco em memória (PGlite) com as migrations reais de grupos e códigos, e um "tx" que imita o suficiente do
 // postgres.js (template tag, tx(obj), tx.array, tx.json) para rodar os serviços de escrita de verdade.
 // deno-lint-ignore-file no-explicit-any
-import { PGlite } from "@electric-sql/pglite";
+import { PGlite, types } from "@electric-sql/pglite";
 import type { Ctx } from "../lib/context.ts";
 import { runTxHooks } from "../lib/db.ts";
 import { fromDbError } from "../lib/errors.ts";
@@ -26,7 +26,8 @@ export interface Harness {
 }
 
 export async function newHarness(): Promise<Harness> {
-  const db = new PGlite();
+  // date como texto "YYYY-MM-DD", igual ao postgres.js do app (o PGlite devolveria Date)
+  const db = new PGlite({ parsers: { [types.DATE]: (v: string) => v } });
   const conv = (v: any) => (v && typeof v === "object" && "__json" in v ? JSON.stringify(v.__json) : v);
   const make = async (strings: TemplateStringsArray, ...vals: any[]) => {
     let sql = "";
@@ -35,7 +36,11 @@ export async function newHarness(): Promise<Harness> {
       sql += s;
       if (i >= vals.length) return;
       const v = vals[i];
-      if (v && typeof v === "object" && "__set" in v) {
+      if (v && typeof v === "object" && "__set" in v && /insert\s+into\s+[\w."]+\s*$/i.test(sql)) {
+        // postgres.js: insert into t ${tx(obj)} → (colunas) values (valores)
+        const entries = Object.entries(v.__set);
+        sql += `(${entries.map(([c]) => `"${c}"`).join(", ")}) values (${entries.map(([, x]) => (params.push(conv(x)), `$${params.length}`)).join(", ")})`;
+      } else if (v && typeof v === "object" && "__set" in v) {
         sql += Object.entries(v.__set).map(([c, x]) => {
           params.push(conv(x));
           return `"${c}" = $${params.length}`;

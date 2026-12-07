@@ -33,14 +33,16 @@ export const createIncidentTool: AiTool = {
       impact: { type: 'string', enum: ['low', 'medium', 'high'] },
       clientIds: { type: 'array', items: { type: 'string' }, description: 'Ids dos clientes vinculados (obtidos via find_client)' },
       clientNames: { type: 'array', items: { type: 'string' }, description: 'Nomes dos clientes vinculados, só pro resumo de confirmação' },
+      createMirrorTask: { type: 'boolean', description: 'Criar junto a tarefa-espelho da resolução do incidente (mesmo prazo e responsável; sem responsável definido, quem está pedindo). PERGUNTE ao usuário antes de chamar esta tool, a não ser que ele já tenha dito que quer ou que não quer; true cria, false não cria.' },
     },
-    required: ['title', 'priority', 'impact'],
+    required: ['title', 'priority', 'impact', 'createMirrorTask'],
   },
   isWrite: true,
   describe(input) {
     const clientsText = Array.isArray(input.clientNames) && input.clientNames.length
       ? ` vinculado a ${(input.clientNames as string[]).join(', ')}` : ''
-    return `Estou prestes a criar um novo incidente${clientsText}. O resultado final ficará assim: "${input.title}" (prioridade ${input.priority}, impacto ${input.impact}). É basicamente isso?`
+    const mirrorText = input.createMirrorTask === true ? ' Também será criada a tarefa-espelho da resolução, dentro do incidente.' : ' Sem tarefa-espelho.'
+    return `Estou prestes a criar um novo incidente${clientsText}. O resultado final ficará assim: "${input.title}" (prioridade ${input.priority}, impacto ${input.impact}).${mirrorText} É basicamente isso?`
   },
   async execute(input) {
     const store = useAppStore.getState()
@@ -50,8 +52,9 @@ export const createIncidentTool: AiTool = {
       priority: input.priority as 'low' | 'medium' | 'high',
       impact: input.impact as 'low' | 'medium' | 'high',
       clientIds: Array.isArray(input.clientIds) ? (input.clientIds as string[]) : undefined,
+      mirrorTask: input.createMirrorTask === true,
     })
-    return { createdIncidentId: id }
+    return { createdIncidentId: id, mirrorTaskCreated: input.createMirrorTask === true }
   },
 }
 

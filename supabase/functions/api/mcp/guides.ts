@@ -21,6 +21,9 @@ Regras:
 8. Ao terminar uma gravação, informe os links do app devolvidos (campo Link ou os Ids).
 9. Ao concluir um projeto (Status Done) ou resolver/fechar um incidente, faça como o app: liste as tarefas abertas
    (list_open_tasks) e pergunte se devem ser concluídas também; se sim, use complete_open_tasks.
+9b. Incidente novo: antes de gravar, pergunte se a pessoa quer a tarefa-espelho da resolução (uma tarefa já dentro do
+   incidente, com o mesmo executor/Owner, prazo e descrição). Responda por MirrorTask (true/false) em create_incident
+   ou no item Incident do intake; sem essa resposta a gravação é recusada.
 10. Tudo tem um código curto (ex.: C26000123): a letra diz o que é (C cliente, P projeto, I incidente, T tarefa,
     K contato, G grupo de clientes, R risco, D documentação). Se a pessoa citar um código, use resolve_code. Ao citar
     algo, mostre o código e o link do app (<app>/r/<código> abre qualquer um).
@@ -87,7 +90,8 @@ Itens aceitos (campo Kind) e ligação por Ref:
 - **Client**: Name (obrigatório), Country (ISO-2), Status, PloomesLink, Notes, Owners. Use Id para apontar um existente.
 - **Project**: Name, Pm {Email|UserId} (obrigatórios), Type (NovaConta|NovoProjeto), ClientRefs/ClientIds, StartDate,
   TemplateId OU Phases [{Name, Tasks: [{Ref, Name, Type, DurationDays, DependsOn:[Ref], Owners}]}], Overview, links.
-- **Incident**: Title, Priority, Impact, Owner {Email|UserId|ContactId|Name} (obrigatórios), ClientRefs/ProjectRefs, Deadline, Description.
+- **Incident**: Title, Priority, Impact, Owner {Email|UserId|ContactId|Name} (obrigatórios), ClientRefs/ProjectRefs, Deadline, Description,
+  MirrorTask (true cria junto a tarefa-espelho da resolução; pergunte antes — é obrigatório responder para gravar).
 - **Task**: Name, Owners (obrigatórios); ProjectRef/ProjectId + PhaseName/PhaseId, ou IncidentRef/IncidentId, ou ClientRef/ClientId (avulsa);
   datas: PlannedStart/PlannedEnd/DurationDays (tarefa) ou PlannedDate (marco/reunião).
 
