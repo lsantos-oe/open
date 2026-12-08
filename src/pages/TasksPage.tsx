@@ -297,6 +297,23 @@ function KanbanColumn({ status, labelKey, cards, onEdit, onAdd }: {
 
 // ─── TasksPage ────────────────────────────────────────────────────────────────
 
+const FILTERS_KEY = 'pb-tasks-filters'
+interface SavedFilters { filterScope: string[]; filterMember: string[]; filterStatus: string[]; filterClientId: string[]; onlyOverdue: boolean; mineRole: MyRole | 'all' }
+/** Filtros da última visita; qualquer coisa fora do formato esperado volta ao padrão (sem filtro). */
+function loadSavedFilters(): SavedFilters {
+  const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+  try {
+    const r = JSON.parse(localStorage.getItem(FILTERS_KEY) ?? '{}') as Record<string, unknown>
+    return {
+      filterScope: strings(r.filterScope), filterMember: strings(r.filterMember), filterStatus: strings(r.filterStatus), filterClientId: strings(r.filterClientId),
+      onlyOverdue: r.onlyOverdue === true,
+      mineRole: r.mineRole === 'executor' || r.mineRole === 'validator' || r.mineRole === 'both' ? r.mineRole : 'all',
+    }
+  } catch {
+    return { filterScope: [], filterMember: [], filterStatus: [], filterClientId: [], onlyOverdue: false, mineRole: 'all' }
+  }
+}
+
 export default function TasksPage() {
   const { t } = useTranslation()
   const {
@@ -322,14 +339,19 @@ export default function TasksPage() {
     const saved = localStorage.getItem('pb-tasks-view')
     return saved === 'table' || saved === 'capacity' ? saved : 'kanban'
   })
+  // Os filtros sobrevivem ao recarregar a página (a busca por texto não: é passageira).
+  const [saved] = useState(loadSavedFilters)
   const [search, setSearch] = useState('')
-  const [filterScope, setFilterScope] = useState<string[]>([])
-  const [filterMember, setFilterMember] = useState<string[]>([])
-  const [filterStatus, setFilterStatus] = useState<string[]>([])
-  const [filterClientId, setFilterClientId] = useState<string[]>([])
-  const [onlyOverdue, setOnlyOverdue] = useState(false)
+  const [filterScope, setFilterScope] = useState<string[]>(saved.filterScope)
+  const [filterMember, setFilterMember] = useState<string[]>(saved.filterMember)
+  const [filterStatus, setFilterStatus] = useState<string[]>(saved.filterStatus)
+  const [filterClientId, setFilterClientId] = useState<string[]>(saved.filterClientId)
+  const [onlyOverdue, setOnlyOverdue] = useState(saved.onlyOverdue)
   // Minhas tarefas: em qual papel eu apareço (executor, validador ou qualquer um dos dois).
-  const [mineRole, setMineRole] = useState<MyRole | 'all'>('all')
+  const [mineRole, setMineRole] = useState<MyRole | 'all'>(saved.mineRole)
+  useEffect(() => {
+    try { localStorage.setItem(FILTERS_KEY, JSON.stringify({ filterScope, filterMember, filterStatus, filterClientId, onlyOverdue, mineRole })) } catch { /* sem armazenamento: segue sem lembrar */ }
+  }, [filterScope, filterMember, filterStatus, filterClientId, onlyOverdue, mineRole])
   useAppliedQuery((q) => { if (q.get('mine') === '1') setMineRole('both'); if (q.get('overdue') === '1') setOnlyOverdue(true) }, { watchView: false })
   const [activeId, setActiveId] = useState<string | null>(null)
   const [newTaskOpen, setNewTaskOpen] = useState(false)
@@ -921,7 +943,7 @@ export default function TasksPage() {
             { label: 'Incluir projetos em backlog', checked: showBacklogProjectTasks, onChange: setShowBacklogProjectTasks },
             { label: 'Somente atrasadas', checked: onlyOverdue, onChange: setOnlyOverdue },
           ]}
-          activeCount={filterScope.length + filterMember.length + filterStatus.length + filterClientId.length + (mineRole !== 'all' ? 1 : 0)}
+          activeCount={filterScope.length + filterMember.length + filterStatus.length + filterClientId.length + (mineRole !== 'all' ? 1 : 0) + (onlyOverdue ? 1 : 0)}
           onClear={() => { setMineRole('all'); setFilterScope([]); setFilterMember([]); setFilterStatus([]); setFilterClientId([]); setOnlyOverdue(false) }}
         >
           <Field label="Minhas tarefas">
