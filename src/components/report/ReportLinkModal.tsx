@@ -6,6 +6,8 @@ import { Input, Field } from '@/components/ui/Input'
 import { useAppStore } from '@/store/useAppStore'
 import { Project, AppSettings, ReportLink } from '@/types'
 import { buildStatusReportHtml, ReportConfig } from '@/utils/statusReport'
+import { projectClientLabel } from '@/utils/reportClients'
+import { MAX_REPORT_LINKS } from '@/utils/reportLinks'
 
 interface Props {
   project: Project
@@ -29,8 +31,10 @@ function fmtGeneratedAt(iso: string): string {
 export default function ReportLinkModal({ project, settings, config, onClose }: Props) {
   const { t } = useTranslation()
   const generateReportLink = useAppStore((s) => s.generateReportLink)
+  const clients = useAppStore((s) => s.clients)
+  const clientGroups = useAppStore((s) => s.clientGroups)
   const existing = project.reportLinks
-  const atLimit = existing.length >= 3
+  const atLimit = existing.length >= MAX_REPORT_LINKS
 
   const [target, setTarget] = useState<'new' | string>(atLimit ? (existing[0]?.id ?? 'new') : 'new')
   const [label, setLabel] = useState(() =>
@@ -50,7 +54,7 @@ export default function ReportLinkModal({ project, settings, config, onClose }: 
     setGenerating(true)
     setError(null)
     try {
-      const html = buildStatusReportHtml(project, settings, config)
+      const html = buildStatusReportHtml(project, settings, config, { clientLabel: projectClientLabel(project, clients, clientGroups) })
       const overwriteId = target === 'new' ? undefined : target
       await generateReportLink(project.id, html, label.trim() || defaultLabel(), overwriteId)
       const updated = useAppStore.getState().projects.find((p) => p.id === project.id)?.reportLinks ?? []

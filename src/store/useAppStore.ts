@@ -4,6 +4,7 @@ import { CloseOutTarget, isClosingIncidentStatus, localTodayISO, openTasksOfInci
 import { normalizeEntryClients } from '@/utils/entryClients'
 import { buildMirrorTask } from '@/utils/mirrorTask'
 import { normalizeGroupName } from '@/utils/clientGroups'
+import { MAX_REPORT_LINKS } from '@/utils/reportLinks'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { v4 as uuid } from 'uuid'
@@ -330,7 +331,7 @@ interface AppStore {
   /** Uploads `html` to the public status-reports bucket and records it as a
    *  report link. Pass `overwriteId` to re-upload onto an existing link's own
    *  path (URL stays the same); otherwise creates a new one — rejected once
-   *  the project already has 3 links, since the cap is meant to force an
+   *  the project already has MAX_REPORT_LINKS links, since the cap is meant to force an
    *  explicit choice (call site should offer "sobrescrever" first). */
   generateReportLink: (projectId: string, html: string, label: string, overwriteId?: string) => Promise<void>
   deleteReportLink: (projectId: string, linkId: string) => void
@@ -2434,8 +2435,8 @@ export const useAppStore = create<AppStore>()(
 
         const existing = overwriteId ? project.reportLinks.find((l) => l.id === overwriteId) : undefined
         if (overwriteId && !existing) throw new Error('Link não encontrado')
-        if (!existing && project.reportLinks.length >= 3) {
-          throw new Error('Limite de 3 links por projeto — apague um antes de gerar outro.')
+        if (!existing && project.reportLinks.length >= MAX_REPORT_LINKS) {
+          throw new Error(`Limite de ${MAX_REPORT_LINKS} links por projeto — apague um antes de gerar outro.`)
         }
 
         const userId = getUserId()

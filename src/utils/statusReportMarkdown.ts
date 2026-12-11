@@ -26,8 +26,9 @@ function fmtDate(iso?: string): string {
 
 function flattenEntries(project: Project): Entry[] {
   const out: Entry[] = []
-  for (const phase of project.phases) {
-    for (const entry of phase.entries) {
+  // Mesmas regras do report em HTML: sem a fase-balde e sem itens ocultos do plano.
+  for (const phase of project.phases.filter((ph) => !ph.isUnassigned)) {
+    for (const entry of phase.entries.filter((e) => !e.hiddenFromPlan)) {
       out.push(entry)
       out.push(...entry.subtasks)
     }
@@ -40,7 +41,7 @@ function flattenEntries(project: Project): Entry[] {
  *  `generateStatusReport()` (HTML-only, opens a new tab as a side effect),
  *  this returns a plain string so it can be dropped straight into a chat
  *  message. Reuses the same underlying stat calculations. */
-export function generateStatusReportMarkdown(project: Project, settings: AppSettings): string {
+export function generateStatusReportMarkdown(project: Project, settings: AppSettings, clientLabel?: string): string {
   const duration = projectDurationDays(project, settings.holidays)
   const variance = projectEndVariance(project, settings.holidays)
   const delayed = isProjectDelayed(project, settings.holidays)
@@ -48,7 +49,7 @@ export function generateStatusReportMarkdown(project: Project, settings: AppSett
 
   lines.push(`# Status Report — ${project.name}`)
   lines.push('')
-  lines.push(`**Cliente:** ${project.client}  `)
+  lines.push(`**Cliente:** ${clientLabel ?? project.client}  `)
   lines.push(`**Líder:** ${project.pm}  `)
   if (project.devLead) lines.push(`**Dev Lead:** ${project.devLead}  `)
   lines.push(`**Status:** ${STATUS_LABEL[project.status] ?? project.status}${delayed ? ' · **Atrasado**' : ''}  `)

@@ -13,6 +13,7 @@ import StatusBadge from '@/components/StatusBadge'
 import { SearchIcon } from '@/components/ui/icons'
 import { ProjectStatus, Project, Entry, AppLanguage, TeamMember } from '@/types'
 import { generateStatusReport, ReportConfig } from '@/utils/statusReport'
+import { projectClientLabel } from '@/utils/reportClients'
 import { EntityCodeLink } from '@/components/ui/CodeBadge'
 import { useSmartPosition } from '@/hooks/useSmartPosition'
 import ReportConfigModal from '@/components/report/ReportConfigModal'
@@ -433,7 +434,7 @@ export default function ProjectDetailPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { projects, settings, updateProject, renameProject, archiveProject, clients: storeClients } = useAppStore()
+  const { projects, settings, updateProject, renameProject, archiveProject, clients: storeClients, clientGroups } = useAppStore()
   const queryTab = searchParams.get('tab')
   const defaultTab = localStorage.getItem('pb-default-project-tab')
   const initialTab = (TAB_IDS as readonly string[]).includes(queryTab ?? '')
@@ -503,7 +504,7 @@ export default function ProjectDetailPage() {
   async function handleGenerateReport(config: ReportConfig) {
     if (!project || exportingReport) return
     setExportingReport(true)
-    try { await generateStatusReport(project, settings, config) }
+    try { await generateStatusReport(project, settings, config, { clientLabel: projectClientLabel(project, storeClients, clientGroups) }) }
     finally { setExportingReport(false) }
   }
 

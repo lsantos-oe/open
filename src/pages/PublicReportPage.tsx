@@ -30,6 +30,16 @@ export default function PublicReportPage() {
     return () => { cancelled = true }
   }, [projectId, fileId])
 
+  // O report vive dentro de um iframe: o título da aba é o desta página, então copia o <title> do report.
+  useEffect(() => {
+    if (!html) return
+    const title = new DOMParser().parseFromString(html, 'text/html').title.trim()
+    if (!title) return
+    const previous = document.title
+    document.title = title
+    return () => { document.title = previous }
+  }, [html])
+
   if (error) {
     return (
       <div style={{

@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store/useAppStore'
 import { AiTool } from '@/types/ai'
 import { generateStatusReportMarkdown } from '@/utils/statusReportMarkdown'
+import { projectClientLabel } from '@/utils/reportClients'
 
 export const generateStatusReportMarkdownTool: AiTool = {
   name: 'generate_status_report_markdown',
@@ -12,9 +13,9 @@ export const generateStatusReportMarkdownTool: AiTool = {
   },
   isWrite: false,
   async execute(input) {
-    const { projects, settings } = useAppStore.getState()
+    const { projects, settings, clients, clientGroups } = useAppStore.getState()
     const project = projects.find((p) => p.id === input.projectId)
     if (!project) return { error: 'Projeto não encontrado.' }
-    return { markdown: generateStatusReportMarkdown(project, settings) }
+    return { markdown: generateStatusReportMarkdown(project, settings, projectClientLabel(project, clients, clientGroups)) }
   },
 }

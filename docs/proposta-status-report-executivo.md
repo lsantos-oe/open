@@ -146,7 +146,9 @@ Como a seção Pontos em aberto já sai na B (com o que existe hoje), o time gan
 
 ## 6. Decisões fechadas e pergunta em aberto
 
-Fechado: sem "O que mudou"; vários modelos por projeto, com nome; notas e atas só manuais; sem perfil Executivo/Técnico.
+Fechado: sem "O que mudou"; vários modelos por projeto, com nome; notas e atas só manuais; sem perfil Executivo/Técnico; limite de 10 links por projeto (feito na etapa A).
+
+Entregue na etapa A (11/12/2026), além do que estava planejado: widgets do cabeçalho escolhíveis no report em HTML (cliente, líder, dev, status, duração, variação, conclusão prevista, data) e título da página/aba com projeto e data.
 
 Aguardando confirmação (assumi o que está abaixo e sigo assim se não houver objeção):
 - **Datas:** nenhum campo novo, "A definir" no lugar do "—", condição escrita no Próximo passo.

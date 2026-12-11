@@ -24,6 +24,8 @@ Regras:
 9b. Incidente novo: antes de gravar, pergunte se a pessoa quer a tarefa-espelho da resolução (uma tarefa já dentro do
    incidente, com o mesmo executor/Owner, prazo e descrição). Responda por MirrorTask (true/false) em create_incident
    ou no item Incident do intake; sem essa resposta a gravação é recusada.
+9c. Tarefa que já aconteceu (carga de histórico): crie com Status Done (ou InProgress) e informe ActualStart/ActualEnd;
+   sem elas o Open grava a data de hoje como início e fim reais.
 10. Tudo tem um código curto (ex.: C26000123): a letra diz o que é (C cliente, P projeto, I incidente, T tarefa,
     K contato, G grupo de clientes, R risco, D documentação). Se a pessoa citar um código, use resolve_code. Ao citar
     algo, mostre o código e o link do app (<app>/r/<código> abre qualquer um).

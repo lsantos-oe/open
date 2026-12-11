@@ -706,6 +706,7 @@ function buildServer(user: AuthUser, root: string): McpServer {
   );
 
   writeTool("create_open_point", "Criar ponto em aberto", "Ponto do diário de projeto ou incidente.", diary.OpenPointCreate.shape, W, (ctx, a) => diary.createOpenPoint(ctx, strip(a)), readBack("OpenPoints"));
+  writeTool("update_open_point", "Atualizar ponto em aberto", "Edita título, descrição, prioridade, responsável, prazo e tarefa vinculada, mantendo comentários e histórico (não resolva e recrie).", { id: guid, ...diary.OpenPointPatch.shape }, W, (ctx, a) => diary.updateOpenPoint(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("OpenPoints")(ctx, a.id));
   writeTool("resolve_open_point", "Resolver ponto em aberto", "Marca como resolvido (vai para o histórico).", { id: guid, ResolutionNote: z.string().max(5000).optional() }, WD, (ctx, a) => diary.resolveOpenPoint(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("OpenPoints")(ctx, a.id));
   writeTool("create_meeting_log", "Registrar ata de reunião", "Ata com participantes e itens (ação/decisão/info).", diary.MeetingCreate.shape, W, (ctx, a) => diary.createMeeting(ctx, strip(a)), readBack("Meetings"));
   writeTool("add_note", "Nota no histórico", "Nota manual no histórico do projeto/incidente.", diary.NoteCreate.shape, W, (ctx, a) => diary.addNote(ctx, strip(a)));

@@ -1,14 +1,33 @@
 import { isLate } from './statusCalc'
 import i18n from '@/i18n'
-import { Project, AppSettings, Entry, ProjectCharter } from '@/types'
+import { Project, AppSettings, Entry, Phase, ProjectCharter } from '@/types'
 import { projectDurationDays, projectDateRange, isProjectDelayed } from './projectStats'
 import { computeVariance } from './dateEngine'
 import { markdownToSafeHtml, markdownToPlainText } from './docText'
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
+/** O que aparece no cabeçalho do report (os dois layouts). */
+export interface ReportHeaderWidgets {
+  client: boolean
+  leader: boolean
+  dev: boolean
+  status: boolean
+  duration: boolean
+  variance: boolean
+  projectedEnd: boolean
+  generatedDate: boolean
+}
+
+/** Dados que o report não tem dentro do projeto e que quem chama monta (ex.: o grupo de clientes). */
+export interface ReportOpts {
+  /** Texto do cabeçalho no lugar do cliente; sem ele usa o nome do primeiro cliente do projeto. */
+  clientLabel?: string
+}
+
 export interface ReportConfig {
   layout: 'standard' | 'ploomes'
+  header: ReportHeaderWidgets
   sections: {
     summary: boolean
     team: boolean
@@ -32,8 +51,15 @@ export interface ReportConfig {
   }
 }
 
+/** Cabeçalho de cada layout como era antes da escolha: o padrão mostra cliente, líder, dev e a data; o Ploomes, tudo. */
+export function defaultHeaderWidgets(layout: ReportConfig['layout']): ReportHeaderWidgets {
+  const all = layout === 'ploomes'
+  return { client: true, leader: true, dev: true, status: all, duration: all, variance: all, projectedEnd: all, generatedDate: true }
+}
+
 export const DEFAULT_REPORT_CONFIG: ReportConfig = {
   layout: 'standard',
+  header: defaultHeaderWidgets('standard'),
   sections: {
     summary: true,
     team: false,
@@ -116,6 +142,9 @@ body {
   flex-wrap: wrap;
 }
 .report-meta span { white-space: nowrap; }
+.report-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.report-chip { border: 1px solid #E7E5E4; border-radius: 6px; padding: 3px 9px; font-size: 11px; color: #57534E; font-weight: 500; }
+.report-chip-status { background: #1C1917; border-color: #1C1917; color: #fff; font-weight: 600; }
 .report-date-block { text-align: right; }
 .report-date-label {
   font-family: 'Manrope', sans-serif;
@@ -423,6 +452,13 @@ function fmtDate(iso: string | undefined, fmt: string): string {
   return fmt === 'MM/DD/YYYY' ? `${m}/${d}/${y}` : `${d}/${m}/${y}`
 }
 
+/** Fases que contam no report: sem a fase-balde dos itens ocultos. */
+function reportPhases(project: Project): Phase[] {
+  return project.phases.filter((ph) => !ph.isUnassigned)
+}
+/** Itens que aparecem no plano do projeto (os ocultos do plano ficam de fora do report). */
+const inPlan = (e: Entry) => !e.hiddenFromPlan
+
 function todayISO(): string {
   return new Date().toISOString().split('T')[0]
 }
@@ -586,9 +622,9 @@ function buildCharterSection(project: Project): string {
 function buildMilestonesSection(project: Project, settings: AppSettings): string {
   const today = todayISO()
   const milestones: Array<Entry & { phaseName: string }> = []
-  for (const ph of project.phases) {
+  for (const ph of reportPhases(project)) {
     for (const e of ph.entries) {
-      if (e.type === 'milestone') milestones.push({ ...e, phaseName: ph.name })
+      if (e.type === 'milestone' && inPlan(e)) milestones.push({ ...e, phaseName: ph.name })
     }
   }
   if (milestones.length === 0) return ''
@@ -597,9 +633,9 @@ function buildMilestonesSection(project: Project, settings: AppSettings): string
     const plannedDate = m.plannedDate ?? m.plannedEnd
     const done    = m.status === 'done' || !!m.actualEnd
     const overdue = !done && !!plannedDate && today > plannedDate
-    const bulletCls = done ? 'bullet-done' : overdue ? 'bullet-late' : 'bullet-pend'
-    const milStatus = done ? 'done' : overdue ? 'overdue' : 'pending'
-    const milLabel  = done ? t('entry.done') : overdue ? t('status.overdue') : t('entry.pending')
+    // A etapa é a que o marco tem (Bloqueado aparece como Bloqueado); o atraso vai como etiqueta ao lado.
+    const stage     = done ? 'done' : m.status
+    const bulletCls = done ? 'bullet-done' : overdue || m.status === 'blocked' ? 'bullet-late' : 'bullet-pend'
     const variance  = computeVariance(m, settings.holidays)
 
     return `
@@ -607,9 +643,9 @@ function buildMilestonesSection(project: Project, settings: AppSettings): string
         <td style="width:20px;padding-right:4px;"><span class="bullet ${bulletCls}"></span></td>
         <td class="font-medium">${esc(m.name)}</td>
         <td>${esc(m.phaseName)}</td>
-        <td style="white-space:nowrap;">${fmtDate(plannedDate, settings.dateFormat)}</td>
+        <td style="white-space:nowrap;">${plannedDate ? fmtDate(plannedDate, settings.dateFormat) : `<span class="text-muted">${t('report.dateTbd')}</span>`}</td>
         <td style="text-align:right;white-space:nowrap;">${varHtml(variance)}</td>
-        <td>${pill(milStatus, milLabel)}</td>
+        <td>${pill(stage, t(`entry.${stage}`))}${overdue ? ` ${pill('overdue', t('status.overdue'))}` : ''}</td>
       </tr>
     `
   }).join('')
@@ -667,7 +703,7 @@ function buildPlanSection(project: Project, settings: AppSettings, config: Repor
 
   const bodyRows: string[] = []
 
-  for (const phase of project.phases) {
+  for (const phase of reportPhases(project)) {
     bodyRows.push(`
       <tr class="phase-row no-break">
         <td colspan="${cols.length}">${esc(phase.name)}</td>
@@ -737,7 +773,7 @@ function buildPlanSection(project: Project, settings: AppSettings, config: Repor
       for (const sub of e.subtasks) renderEntry(sub, indent + 1)
     }
 
-    for (const entry of phase.entries) renderEntry(entry, 0)
+    for (const entry of phase.entries.filter(inPlan)) renderEntry(entry, 0)
   }
 
   const needsPageBreak = config.sections.summary || config.sections.team || config.sections.charter || config.sections.milestones
@@ -879,44 +915,62 @@ function buildRisksSection(project: Project): string {
 
 // ─── standard layout ──────────────────────────────────────────────────────────
 
-function buildStandardHeader(project: Project, fmt: string): string {
-  const meta = [esc(project.client), `Líder: ${esc(project.pm)}`]
-  if (project.devType) meta.push(`Dev: ${esc(t(`project.${project.devType}`))}${project.devIntegration ? ` (${esc(project.devIntegration)})` : ''}`)
+/** Linhas e etiquetas do cabeçalho, conforme os widgets ligados (iguais nos dois layouts). */
+function headerParts(project: Project, settings: AppSettings, config: ReportConfig, opts: ReportOpts) {
+  const w = config.header
+  const meta: string[] = []
+  const clients = opts.clientLabel ?? project.client
+  if (w.client && clients) meta.push(esc(clients))
+  if (w.leader && project.pm) meta.push(`${t('report.leaderLabel')}: ${esc(project.pm)}`)
+  if (w.dev && project.devType) meta.push(`Dev: ${esc(t(`project.${project.devType}`))}${project.devIntegration ? ` (${esc(project.devIntegration)})` : ''}`)
+
+  const chips: { text: string; status?: boolean }[] = []
+  if (w.status) chips.push({ text: esc(t(`project.${project.status}`)), status: true })
+  const dur = projectDurationDays(project, settings.holidays)
+  if (w.duration && dur !== undefined) chips.push({ text: `${dur} ${t('report.workingDays')}` })
+  const totalDelay = project.delayLog.reduce((sum, e) => sum + Math.max(0, e.days), 0)
+  if (w.variance) chips.push({ text: totalDelay > 0 ? `+${totalDelay}d` : '0d' })
+  const end = projectDateRange(project).end
+  if (w.projectedEnd && end) chips.push({ text: `${t('report.projectedEnd')}: ${fmtDate(end, settings.dateFormat)}` })
+  return { meta, chips }
+}
+
+function buildStandardHeader(project: Project, settings: AppSettings, config: ReportConfig, opts: ReportOpts): string {
+  const { meta, chips } = headerParts(project, settings, config, opts)
 
   return `
     <div class="report-header">
       <div>
         <div class="report-logo">op<span>en</span></div>
         <div class="report-title">${esc(project.name)}</div>
-        <div class="report-meta">
-          ${meta.map((m) => `<span>${m}</span>`).join('')}
-        </div>
+        ${meta.length ? `<div class="report-meta">${meta.map((m) => `<span>${m}</span>`).join('')}</div>` : ''}
+        ${chips.length ? `<div class="report-chips">${chips.map((c) => `<span class="report-chip${c.status ? ' report-chip-status' : ''}">${c.text}</span>`).join('')}</div>` : ''}
       </div>
+      ${config.header.generatedDate ? `
       <div class="report-date-block">
         <div class="report-date-label">${t('report.title')}</div>
-        <div class="report-date-val">${todayFormatted(fmt)}</div>
-      </div>
+        <div class="report-date-val">${todayFormatted(settings.dateFormat)}</div>
+      </div>` : ''}
     </div>
   `
 }
 
-function buildStandardFooter(project: Project): string {
+function buildStandardFooter(project: Project, config: ReportConfig): string {
   return `
     <div class="report-footer">
-      <span>${t('report.footer')} &nbsp;·&nbsp; Líder: ${esc(project.pm)}</span>
-      <span>${nowFormatted()}</span>
+      <span>${t('report.footer')}${config.header.leader && project.pm ? ` &nbsp;·&nbsp; ${t('report.leaderLabel')}: ${esc(project.pm)}` : ''}</span>
+      ${config.header.generatedDate ? `<span>${nowFormatted()}</span>` : '<span></span>'}
     </div>
   `
 }
 
-function buildStandardHTML(project: Project, settings: AppSettings, config: ReportConfig): string {
+function buildStandardHTML(project: Project, settings: AppSettings, config: ReportConfig, opts: ReportOpts): string {
   const s   = config.sections
-  const fmt = settings.dateFormat
   const lang = i18n.language ?? 'pt'
 
   const body = `
     <div class="page">
-      ${buildStandardHeader(project, fmt)}
+      ${buildStandardHeader(project, settings, config, opts)}
       ${s.summary    ? buildSummarySection(project, settings)                      : ''}
       ${s.team       ? buildTeamSection(project)                                   : ''}
       ${s.charter    ? buildCharterSection(project)                                : ''}
@@ -924,23 +978,17 @@ function buildStandardHTML(project: Project, settings: AppSettings, config: Repo
       ${s.plan       ? buildPlanSection(project, settings, config)                 : ''}
       ${s.delayLog   ? buildDelaySection(project, settings, config.layout)         : ''}
       ${s.risks      ? buildRisksSection(project)                                  : ''}
-      ${buildStandardFooter(project)}
+      ${buildStandardFooter(project, config)}
     </div>
   `
 
-  return buildDocument(project.name, lang, STANDARD_CSS, body)
+  return buildDocument(project, settings, lang, STANDARD_CSS, body)
 }
 
 // ─── ploomes layout ───────────────────────────────────────────────────────────
 
-function buildPloomesHeader(project: Project, settings: AppSettings): string {
-  const fmt     = settings.dateFormat
-  const dur     = projectDurationDays(project, settings.holidays)
-  const range   = projectDateRange(project)
-  const totalDelay = project.delayLog.reduce((s, e) => s + Math.max(0, e.days), 0)
-  const status  = project.status
-  const meta    = [esc(project.client), `Líder: ${esc(project.pm)}`]
-  if (project.devType) meta.push(`Dev: ${esc(t(`project.${project.devType}`))}`)
+function buildPloomesHeader(project: Project, settings: AppSettings, config: ReportConfig, opts: ReportOpts): string {
+  const { meta, chips } = headerParts(project, settings, config, opts)
 
   const DIAMOND_SVG = `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M9 2L16 9L9 16L2 9Z" fill="#7443F6"/></svg>`
 
@@ -952,38 +1000,31 @@ function buildPloomesHeader(project: Project, settings: AppSettings): string {
       </div>
       <div class="ploomes-report-label">${t('report.title')}</div>
       <div class="ploomes-project-name">${esc(project.name)}</div>
-      <div class="ploomes-meta">
-        ${meta.map((m) => `<span>${m}</span>`).join('')}
-      </div>
-      <div class="ploomes-chips">
-        <span class="ploomes-chip-status">${esc(t(`project.${status}`))}</span>
-        ${dur !== undefined ? `<span class="ploomes-chip">${dur} ${t('report.workingDays')}</span>` : ''}
-        <span class="ploomes-chip">${totalDelay > 0 ? `+${totalDelay}d` : '0d'}</span>
-        ${range.end ? `<span class="ploomes-chip">${t('report.projectedEnd')}: ${fmtDate(range.end, fmt)}</span>` : ''}
-      </div>
+      ${meta.length ? `<div class="ploomes-meta">${meta.map((m) => `<span>${m}</span>`).join('')}</div>` : ''}
+      ${chips.length ? `<div class="ploomes-chips">${chips.map((c) => `<span class="${c.status ? 'ploomes-chip-status' : 'ploomes-chip'}">${c.text}</span>`).join('')}</div>` : ''}
       <div class="ploomes-cover-footer">
-        <span>${t('report.generatedOn')} ${todayFormatted(fmt)}</span>
+        <span>${config.header.generatedDate ? `${t('report.generatedOn')} ${todayFormatted(settings.dateFormat)}` : ''}</span>
         <span class="brand">open</span>
       </div>
     </div>
   `
 }
 
-function buildPloomesFooter(project: Project): string {
+function buildPloomesFooter(project: Project, config: ReportConfig): string {
   return `
     <div class="ploomes-footer">
-      <span>${t('report.footer')} &nbsp;·&nbsp; Líder: ${esc(project.pm)}</span>
-      <span>${nowFormatted()}</span>
+      <span>${t('report.footer')}${config.header.leader && project.pm ? ` &nbsp;·&nbsp; ${t('report.leaderLabel')}: ${esc(project.pm)}` : ''}</span>
+      ${config.header.generatedDate ? `<span>${nowFormatted()}</span>` : '<span></span>'}
     </div>
   `
 }
 
-function buildPloomesHTML(project: Project, settings: AppSettings, config: ReportConfig): string {
+function buildPloomesHTML(project: Project, settings: AppSettings, config: ReportConfig, opts: ReportOpts): string {
   const s    = config.sections
   const lang = i18n.language ?? 'pt'
 
   const body = `
-    ${buildPloomesHeader(project, settings)}
+    ${buildPloomesHeader(project, settings, config, opts)}
     <div class="page ploomes-body">
       ${s.summary    ? buildSummarySection(project, settings)                      : ''}
       ${s.team       ? buildTeamSection(project)                                   : ''}
@@ -993,21 +1034,25 @@ function buildPloomesHTML(project: Project, settings: AppSettings, config: Repor
       ${s.delayLog   ? buildDelaySection(project, settings, config.layout)         : ''}
       ${s.risks      ? buildRisksSection(project)                                  : ''}
     </div>
-    ${buildPloomesFooter(project)}
+    ${buildPloomesFooter(project, config)}
   `
 
-  return buildDocument(project.name, lang, STANDARD_CSS + PLOOMES_OVERRIDES, body)
+  return buildDocument(project, settings, lang, STANDARD_CSS + PLOOMES_OVERRIDES, body)
 }
 
 // ─── document wrapper ─────────────────────────────────────────────────────────
 
-function buildDocument(name: string, lang: string, css: string, body: string): string {
+function buildDocument(project: Project, settings: AppSettings, lang: string, css: string, body: string): string {
+  // Título da aba/janela e do cartão de link: "<projeto> — Relatório de Status · <data>"
+  const title = `${project.name} — ${t('report.title')} · ${todayFormatted(settings.dateFormat)}`
   return `<!DOCTYPE html>
 <html lang="${lang}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width">
-  <title>${esc(name)} — Status Report</title>
+  <title>${esc(title)}</title>
+  <meta property="og:title" content="${esc(title)}">
+  <meta property="og:type" content="website">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Manrope:wght@500;600&family=Lora:ital,wght@1,600&display=swap" rel="stylesheet">
   <style>${css}</style>
 </head>
@@ -1023,18 +1068,20 @@ export function buildStatusReportHtml(
   project: Project,
   settings: AppSettings,
   config: ReportConfig,
+  opts: ReportOpts = {},
 ): string {
   return config.layout === 'ploomes'
-    ? buildPloomesHTML(project, settings, config)
-    : buildStandardHTML(project, settings, config)
+    ? buildPloomesHTML(project, settings, config, opts)
+    : buildStandardHTML(project, settings, config, opts)
 }
 
 export async function generateStatusReport(
   project: Project,
   settings: AppSettings,
   config: ReportConfig,
+  opts: ReportOpts = {},
 ): Promise<void> {
-  const html = buildStatusReportHtml(project, settings, config)
+  const html = buildStatusReportHtml(project, settings, config, opts)
   const blob = new Blob([html], { type: 'text/html' })
   const url  = URL.createObjectURL(blob)
   window.open(url, '_blank')

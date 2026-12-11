@@ -60,6 +60,9 @@ export const TaskCreate = z.object({
   DependsOn: z.array(Guid).max(50).optional(),
   RiskFlag: zEnum(Enums.RiskFlag).optional(),
   Status: zEnum(Enums.TaskStatus).optional(),
+  /** Datas reais, para registrar tarefa que já aconteceu. Sem elas, Em andamento/Concluída gravam hoje. */
+  ActualStart: IsoDate.optional().describe("Início real. Só com Status InProgress ou Done; sem ele, grava hoje (ou ActualEnd, se for Done e só o fim vier)."),
+  ActualEnd: IsoDate.optional().describe("Fim real. Só com Status Done; sem ele, grava hoje."),
   HiddenFromPlan: z.boolean().optional(),
   Links: z.array(LinkInput).max(20).optional(),
 }).strict();
@@ -231,6 +234,13 @@ export async function createTask(ctx: Ctx, body: unknown): Promise<string> {
 
   const status = d.Status ?? "pending";
   const today = ctx.today;
+  if (d.ActualStart && status !== "in_progress" && status !== "done") {
+    throw validation("ActualStart só vale com Status InProgress ou Done.", "ActualStart");
+  }
+  if (d.ActualEnd && status !== "done") throw validation("ActualEnd só vale com Status Done.", "ActualEnd");
+  if (d.ActualStart && d.ActualEnd && d.ActualEnd < d.ActualStart) {
+    throw validation("ActualEnd não pode ser anterior a ActualStart.", "ActualEnd");
+  }
   const id = crypto.randomUUID();
   const row: Row = {
     id,
@@ -250,8 +260,8 @@ export async function createTask(ctx: Ctx, body: unknown): Promise<string> {
     risk_flag: d.RiskFlag ?? "none",
     status,
     status_override: d.Status ? true : null,
-    actual_start: status === "in_progress" || status === "done" ? today : null,
-    actual_end: status === "done" ? today : null,
+    actual_start: status === "in_progress" || status === "done" ? (d.ActualStart ?? (status === "done" ? d.ActualEnd : undefined) ?? today) : null,
+    actual_end: status === "done" ? (d.ActualEnd ?? today) : null,
     hidden_from_plan: d.HiddenFromPlan ?? null,
     links: ctx.tx.json((d.Links ?? []).map((l) => ({ id: crypto.randomUUID(), label: l.Label, url: l.Url })) as never),
     order: await nextOrder(ctx, { phaseId: phaseId ?? undefined, incidentId: d.IncidentId, standalone: scopeKind === "standalone" }),

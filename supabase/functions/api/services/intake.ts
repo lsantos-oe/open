@@ -91,6 +91,8 @@ const TaskItem = z.object({
   DurationDays: z.number().int().optional(),
   RiskFlag: z.string().optional(),
   Status: z.string().optional(),
+  ActualStart: IsoDate.optional(),
+  ActualEnd: IsoDate.optional(),
   HiddenFromPlan: z.boolean().optional(),
 }).strict();
 

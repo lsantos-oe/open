@@ -61,7 +61,7 @@ a prévia com `needsConfirmation` e só gravam quando chamadas de novo com `dryR
 | Tarefas | `list_tasks`, `get_task` · escrita: `create_task`, `update_task`, `set_task_status`, `change_task_dates`, `add_task_comment` |
 | Clientes/contatos | `list_clients`, `get_client` · escrita: `create_client`, `update_client`, `archive_client`, `create_contact`, `update_contact`, `link_contact_client` |
 | Sustentação | `list_incidents`, `get_incident` · escrita: `create_incident`, `update_incident`, `set_incident_status`, `link_incident`, `add_incident_stakeholder` |
-| Diário/riscos | `list_open_points` · escrita: `create_open_point`, `resolve_open_point`, `create_meeting_log`, `add_note`, `create_risk`, `update_risk` |
+| Diário/riscos | `list_open_points` · escrita: `create_open_point`, `update_open_point`, `resolve_open_point`, `create_meeting_log`, `add_note`, `create_risk`, `update_risk` |
 | Pessoas/avisos | `list_users`, `list_my_notifications`, `mark_notifications_read`, `list_retros` |
 | Encerramento | `list_open_tasks`, `complete_open_tasks` (ao concluir projeto ou resolver/fechar incidente, como o app) |
 | Lote | `intake_preview`, `intake_commit` |
