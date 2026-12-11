@@ -14,7 +14,7 @@ import {
   AppSettings, ProjectTemplate, IncidentTemplate, AppLanguage, EntryStatus, RiskFlag, Workdays,
   OpenPoint, MeetingLog, MeetingItem, HistoryEntry, HistoryEventType, DiaryComment, FileAttachment,
   Client, ClientContact, ClientGroup, ClientCsAssignment, ClientStatus,
-  Incident, IncidentStatus, EntryOwner, ReportLink, CancelledTask,
+  Incident, IncidentStatus, EntryOwner, ReportLink, CancelledTask, PhaseStatusInfo, ReportModel,
 } from '@/types'
 import { applyDateChange } from '@/utils/dateEngine'
 import { applyIsCritical } from '@/utils/criticalPath'
@@ -31,6 +31,8 @@ import {
   storeEntryToDb,
   storeRiskToDb,
   dbReportLinkToStore,
+  dbReportModelToStore,
+  phaseStatusToDb,
   storeDelayLogToDb,
   dbClientToStore,
   storeClientToDb,
@@ -287,6 +289,8 @@ interface AppStore {
   // Phases
   addPhase: (projectId: string, name: string) => void
   updatePhase: (projectId: string, phaseId: string, patch: Partial<Phase>) => void
+  /** Atualiza o retrato da frente para o status report (só o que vier em `patch`); registra quem e quando. */
+  updatePhaseStatus: (projectId: string, phaseId: string, patch: Partial<PhaseStatusInfo>) => void
   deletePhase: (projectId: string, phaseId: string) => void
   reorderPhases: (projectId: string, phases: Phase[]) => void
 
@@ -333,7 +337,10 @@ interface AppStore {
    *  path (URL stays the same); otherwise creates a new one — rejected once
    *  the project already has MAX_REPORT_LINKS links, since the cap is meant to force an
    *  explicit choice (call site should offer "sobrescrever" first). */
-  generateReportLink: (projectId: string, html: string, label: string, overwriteId?: string) => Promise<void>
+  generateReportLink: (projectId: string, html: string, label: string, overwriteId?: string, comment?: string) => Promise<void>
+  /** Salva a configuração do report como modelo do projeto; com `overwriteId` atualiza o modelo existente. */
+  saveReportModel: (projectId: string, name: string, config: Record<string, unknown>, overwriteId?: string) => Promise<ReportModel>
+  deleteReportModel: (projectId: string, modelId: string) => Promise<void>
   deleteReportLink: (projectId: string, linkId: string) => void
 
   // Action Tasks (on risks)
@@ -783,7 +790,7 @@ export const useAppStore = create<AppStore>()(
 
           const ids = projectRows.map((p) => p.id)
 
-          const [phasesRes, entriesRes, commentsRes, risksRes, reportLinksRes, projectClientsRes, delayRes, openPointsRes, meetingLogsRes, historyRes, diaryCommentsRes] = await Promise.all([
+          const [phasesRes, entriesRes, commentsRes, risksRes, reportLinksRes, projectClientsRes, delayRes, openPointsRes, meetingLogsRes, historyRes, diaryCommentsRes, reportModelsRes] = await Promise.all([
             supabase.from('phases').select('*').in('project_id', ids),
             supabase.from('entries').select('*').in('project_id', ids),
             supabase.from('comments').select('*').in('project_id', ids),
@@ -795,6 +802,7 @@ export const useAppStore = create<AppStore>()(
             supabase.from('meeting_logs').select('*').in('project_id', ids).order('date', { ascending: false }),
             supabase.from('history').select('*').in('project_id', ids).order('date', { ascending: false }),
             supabase.from('diary_comments').select('*').in('project_id', ids),
+            supabase.from('report_models').select('*').in('project_id', ids),
           ])
 
           const phases = phasesRes.data ?? []
@@ -818,6 +826,7 @@ export const useAppStore = create<AppStore>()(
               delay_log: delay_log.filter((d) => d.project_id === project.id),
               risks: risks.filter((r) => r.project_id === project.id),
               report_links: report_links.filter((r) => r.project_id === project.id),
+              report_models: (reportModelsRes.data ?? []).filter((m) => m.project_id === project.id),
               project_clients: project_clients.filter((pc) => pc.project_id === project.id),
               open_points: open_points.filter((op) => op.project_id === project.id),
               meeting_logs: meeting_logs.filter((m) => m.project_id === project.id),
@@ -1185,7 +1194,7 @@ export const useAppStore = create<AppStore>()(
             return
           }
           const ids = projectRows.map((p) => p.id)
-          const [phasesRes, entriesRes, commentsRes, risksRes, reportLinksRes, projectClientsRes, delayRes, openPointsRes, meetingLogsRes, historyRes, diaryCommentsRes] = await Promise.all([
+          const [phasesRes, entriesRes, commentsRes, risksRes, reportLinksRes, projectClientsRes, delayRes, openPointsRes, meetingLogsRes, historyRes, diaryCommentsRes, reportModelsRes] = await Promise.all([
             supabase.from('phases').select('*').in('project_id', ids),
             supabase.from('entries').select('*').in('project_id', ids),
             supabase.from('comments').select('*').in('project_id', ids),
@@ -1197,6 +1206,7 @@ export const useAppStore = create<AppStore>()(
             supabase.from('meeting_logs').select('*').in('project_id', ids).order('date', { ascending: false }),
             supabase.from('history').select('*').in('project_id', ids).order('date', { ascending: false }),
             supabase.from('diary_comments').select('*').in('project_id', ids),
+            supabase.from('report_models').select('*').in('project_id', ids),
           ])
           const archivedProjects = projectRows.map((project) =>
             dbProjectToStore({
@@ -1207,6 +1217,7 @@ export const useAppStore = create<AppStore>()(
               delay_log: (delayRes.data ?? []).filter((d) => d.project_id === project.id),
               risks: (risksRes.data ?? []).filter((r) => r.project_id === project.id),
               report_links: (reportLinksRes.data ?? []).filter((r) => r.project_id === project.id),
+              report_models: (reportModelsRes.data ?? []).filter((m) => m.project_id === project.id),
               project_clients: (projectClientsRes.data ?? []).filter((pc) => pc.project_id === project.id),
               open_points: (openPointsRes.data ?? []).filter((op) => op.project_id === project.id),
               meeting_logs: (meetingLogsRes.data ?? []).filter((m) => m.project_id === project.id),
@@ -1725,6 +1736,26 @@ export const useAppStore = create<AppStore>()(
             .from('phases')
             .update({ name: phase.name, order: phase.order })
             .eq('id', phaseId)
+          if (error) throw new Error(error.message)
+        }, () => set({ projects: prev }))
+      },
+
+      updatePhaseStatus(projectId, phaseId, patch) {
+        const prev = get().projects
+        const now = new Date().toISOString()
+        const userId = getUserId()
+        set((s) => ({
+          projects: mutateProject(s.projects, projectId, (p) => ({
+            ...p,
+            phases: p.phases.map((ph) => (ph.id === phaseId
+              ? { ...ph, statusInfo: { ...ph.statusInfo, ...patch, updatedAt: now, updatedBy: userId } }
+              : ph)),
+          })),
+        }))
+        sync(async () => {
+          const phase = get().projects.find((p) => p.id === projectId)?.phases.find((ph) => ph.id === phaseId)
+          if (!phase) return
+          const { error } = await supabase.from('phases').update(phaseStatusToDb(phase.statusInfo)).eq('id', phaseId)
           if (error) throw new Error(error.message)
         }, () => set({ projects: prev }))
       },
@@ -2429,7 +2460,7 @@ export const useAppStore = create<AppStore>()(
 
       // ── Status report links ──────────────────────────────────────────────
 
-      async generateReportLink(projectId, html, label, overwriteId) {
+      async generateReportLink(projectId, html, label, overwriteId, comment) {
         const project = get().projects.find((p) => p.id === projectId)
         if (!project) throw new Error('Projeto não encontrado')
 
@@ -2452,23 +2483,23 @@ export const useAppStore = create<AppStore>()(
         if (existing) {
           const { error } = await supabase
             .from('status_report_links')
-            .update({ label, generated_at: generatedAt, created_by: userId })
+            .update({ label, generated_at: generatedAt, created_by: userId, comment: comment?.trim() || null })
             .eq('id', existing.id)
           if (error) throw new Error(error.message)
           set((s) => ({
             projects: mutateProject(s.projects, projectId, (p) => ({
               ...p,
-              reportLinks: p.reportLinks.map((l) => (l.id === existing.id ? { ...l, label, generatedAt } : l)),
+              reportLinks: p.reportLinks.map((l) => (l.id === existing.id ? { ...l, label, generatedAt, comment: comment?.trim() || undefined } : l)),
             })),
           }))
         } else {
           const id = uuid()
           const { error } = await supabase.from('status_report_links').insert({
-            id, project_id: projectId, storage_path: storagePath, label, generated_at: generatedAt, created_by: userId,
+            id, project_id: projectId, storage_path: storagePath, label, generated_at: generatedAt, created_by: userId, comment: comment?.trim() || null,
           })
           if (error) throw new Error(error.message)
           const newLink: ReportLink = dbReportLinkToStore({
-            id, project_id: projectId, storage_path: storagePath, label, generated_at: generatedAt, created_by: userId,
+            id, project_id: projectId, storage_path: storagePath, label, generated_at: generatedAt, created_by: userId, comment: comment?.trim() || null,
           })
           set((s) => ({
             projects: mutateProject(s.projects, projectId, (p) => ({
@@ -2477,6 +2508,51 @@ export const useAppStore = create<AppStore>()(
             })),
           }))
         }
+      },
+
+      async saveReportModel(projectId, name, config, overwriteId) {
+        const cleanName = name.trim().slice(0, 80)
+        if (!cleanName) throw new Error('Dê um nome ao modelo.')
+        const project = get().projects.find((p) => p.id === projectId)
+        if (!project) throw new Error('Projeto não encontrado')
+        const models = project.reportModels ?? []
+        const fold = (v: string) => v.trim().toLowerCase()
+        if (models.some((m) => m.id !== overwriteId && fold(m.name) === fold(cleanName))) throw new Error('Já existe um modelo com esse nome neste projeto.')
+        const now = new Date().toISOString()
+        const existing = overwriteId ? models.find((m) => m.id === overwriteId) : undefined
+        if (overwriteId && !existing) throw new Error('Modelo não encontrado')
+        let model: ReportModel
+        if (existing) {
+          const { error } = await supabase.from('report_models').update({ name: cleanName, config, updated_at: now }).eq('id', existing.id)
+          if (error) throw new Error(error.message)
+          model = { ...existing, name: cleanName, config, updatedAt: now }
+        } else {
+          const id = uuid()
+          const row = { id, project_id: projectId, name: cleanName, config, created_by: getUserId(), created_at: now, updated_at: now }
+          const { error } = await supabase.from('report_models').insert(row)
+          if (error) throw new Error(error.message)
+          model = dbReportModelToStore(row)
+        }
+        set((s) => ({
+          projects: mutateProject(s.projects, projectId, (p) => ({
+            ...p,
+            reportModels: existing
+              ? (p.reportModels ?? []).map((m) => (m.id === model.id ? model : m))
+              : [...(p.reportModels ?? []), model],
+          })),
+        }))
+        return model
+      },
+
+      async deleteReportModel(projectId, modelId) {
+        const { error } = await supabase.from('report_models').delete().eq('id', modelId)
+        if (error) throw new Error(error.message)
+        set((s) => ({
+          projects: mutateProject(s.projects, projectId, (p) => ({
+            ...p,
+            reportModels: (p.reportModels ?? []).filter((m) => m.id !== modelId),
+          })),
+        }))
       },
 
       deleteReportLink(projectId, linkId) {

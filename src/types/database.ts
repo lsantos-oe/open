@@ -159,6 +159,13 @@ export interface DbPhase {
   order: number | null
   created_at: string | null
   is_unassigned: boolean | null
+  health?: string | null
+  situation?: string | null
+  status_summary?: string | null
+  next_step?: string | null
+  with_whom?: string[] | null
+  status_updated_at?: string | null
+  status_updated_by?: string | null
 }
 
 export interface DbEntry {
@@ -247,6 +254,17 @@ export interface DbReportLink {
   label: string
   generated_at: string | null
   created_by: string | null
+  comment?: string | null
+}
+
+export interface DbReportModel {
+  id: string
+  project_id: string
+  name: string
+  config: Record<string, unknown>
+  created_by: string | null
+  created_at: string
+  updated_at: string
 }
 
 export interface DbRisk {
@@ -419,6 +437,7 @@ export interface DbProjectFull {
   delay_log: DbDelayLog[]
   risks: DbRisk[]
   report_links: DbReportLink[]
+  report_models?: DbReportModel[]
   project_clients: DbProjectClient[]
   open_points: DbOpenPoint[]
   meeting_logs: DbMeetingLog[]

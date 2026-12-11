@@ -21,6 +21,17 @@ const STATUS_PT: Record<string, string> = {
 
 const cell = (s: unknown) => String(s ?? "—").replace(/\|/g, "\\|").replace(/\n/g, " ");
 
+const HEALTH_PT: Record<string, string> = { Green: "🟢 Verde", Yellow: "🟡 Amarelo", Red: "🔴 Vermelho" };
+const SITUATION_PT: Record<string, string> = {
+  InProduction: "Em produção",
+  InDevelopment: "Em desenvolvimento",
+  InValidation: "Em validação",
+  WaitingClient: "Aguardando cliente",
+  WaitingThirdParty: "Aguardando terceiro",
+  OutOfScope: "Fora de escopo",
+};
+const SIDE_PT: Record<string, string> = { Ploomes: "Ploomes", Client: "Cliente", ThirdParty: "Terceiro" };
+
 export async function statusReport(ctx: Ctx, projectId: string): Promise<string> {
   const p = await readOne(ctx, getSet("Projects"), projectId, {
     expand: [
@@ -28,7 +39,7 @@ export async function statusReport(ctx: Ctx, projectId: string): Promise<string>
       {
         nav: "Phases",
         orderby: [{ path: ["Order"], desc: false }],
-        expand: [{ nav: "Tasks", select: ["Name", "Type", "Status", "DueDate", "IsOverdue", "Responsible", "HiddenFromPlan"], top: 200 }],
+        expand: [{ nav: "Tasks", select: ["Name", "Type", "Status", "DueDate", "IsOverdue", "Responsible", "HiddenFromPlan", "Order"], orderby: [{ path: ["Order"], desc: false }], top: 200 }],
       },
       { nav: "Risks", select: ["Description", "Probability", "Impact", "Score", "Status", "Owner"], top: 20 },
       { nav: "DelayLogs", select: ["TaskName", "Days", "Responsibility", "Description", "CreatedAt"], top: 10 },
@@ -46,6 +57,17 @@ export async function statusReport(ctx: Ctx, projectId: string): Promise<string>
   lines.push(`**Tarefas atrasadas:** ${p.OverdueCount ?? 0}  `);
   lines.push(`[Abrir no Open](${uiLink.project(projectId)})`);
   lines.push("");
+  const withStatus = (p.Phases ?? []).filter((ph: Row) =>
+    !ph.IsUnassigned && (ph.Health || ph.Situation || ph.StatusSummary || ph.NextStep || (ph.WithWhom ?? []).length));
+  if (withStatus.length) {
+    lines.push("## Status por frente");
+    lines.push("| Frente | Saúde | Situação | Resumo | Próximo passo | Com quem está |");
+    lines.push("|---|---|---|---|---|---|");
+    for (const ph of withStatus) {
+      lines.push(`| ${cell(ph.Name)} | ${HEALTH_PT[ph.Health] ?? "—"} | ${SITUATION_PT[ph.Situation] ?? "—"} | ${cell(ph.StatusSummary)} | ${cell(ph.NextStep)} | ${(ph.WithWhom ?? []).map((w: string) => SIDE_PT[w] ?? w).join(" → ") || "—"} |`);
+    }
+    lines.push("");
+  }
   lines.push("## Fases");
   for (const ph of p.Phases ?? []) {
     if (ph.IsUnassigned) continue;

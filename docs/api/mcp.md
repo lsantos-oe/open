@@ -58,7 +58,7 @@ a prévia com `needsConfirmation` e só gravam quando chamadas de novo com `dryR
 | Exploração | `whoami`, `describe_model`, `odata_query` (qualquer consulta OData), `get_entity`, `search` |
 | Busca por nome | `find_client`, `find_project`, `find_incident`, `find_contact`, `find_user` |
 | Projetos | `list_projects`, `get_project`, `generate_status_report`, `workload_by_person`, `list_templates` · escrita: `create_project`, `update_project`, `archive_project`, `link_project_client`, `add_phase`, `update_phase`, `set_project_baseline` |
-| Tarefas | `list_tasks`, `get_task` · escrita: `create_task`, `update_task`, `set_task_status`, `change_task_dates`, `add_task_comment` |
+| Tarefas | `list_tasks`, `get_task` · escrita: `create_task`, `update_task` (inclui `Order`, a posição na fase), `reorder_tasks` (ordem de exibição das tarefas da fase), `set_task_status`, `change_task_dates`, `add_task_comment` |
 | Clientes/contatos | `list_clients`, `get_client` · escrita: `create_client`, `update_client`, `archive_client`, `create_contact`, `update_contact`, `link_contact_client` |
 | Sustentação | `list_incidents`, `get_incident` · escrita: `create_incident`, `update_incident`, `set_incident_status`, `link_incident`, `add_incident_stakeholder` |
 | Diário/riscos | `list_open_points` · escrita: `create_open_point`, `update_open_point`, `resolve_open_point`, `create_meeting_log`, `add_note`, `create_risk`, `update_risk` |

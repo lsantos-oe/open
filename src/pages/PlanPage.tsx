@@ -32,6 +32,8 @@ import { contactsForClients } from '@/utils/contacts'
 import { PinIcon, CalendarIcon } from '@/components/ui/icons'
 import { SignalBadges } from '@/components/ui/SignalBadges'
 import RichTextInput from '@/components/editor/RichTextInput'
+import PhaseStatusModal from '@/components/plan/PhaseStatusModal'
+import { HEALTH_COLOR } from '@/utils/phaseStatus'
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
@@ -834,9 +836,9 @@ function PlanTableRow({ entryId, disabled, className, style, onMouseEnter, onMou
 
 // ─── PhaseHeader ──────────────────────────────────────────────────────────────
 
-function PhaseHeader({ phase, phaseNumber, colSpan, collapsed, onToggle, onAdd, onDelete, onRename }: {
+function PhaseHeader({ phase, phaseNumber, colSpan, collapsed, onToggle, onAdd, onDelete, onRename, onStatus }: {
   phase: Phase; phaseNumber: number; colSpan: number; collapsed: boolean
-  onToggle: () => void; onAdd: () => void; onDelete: () => void; onRename: (name: string) => void
+  onToggle: () => void; onAdd: () => void; onDelete: () => void; onRename: (name: string) => void; onStatus: () => void
 }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
@@ -873,6 +875,15 @@ function PhaseHeader({ phase, phaseNumber, colSpan, collapsed, onToggle, onAdd, 
               {phaseNumber}. {phase.name}
             </span>
           )}
+
+          <button onClick={onStatus} title={t('phaseStatus.title')}
+            className="inline-flex items-center gap-1.5 text-[11.5px] px-2 py-0.5 rounded transition-colors"
+            style={{ color: 'var(--text-tertiary)' }}
+            onMouseEnter={e => (e.currentTarget.style.color = 'var(--text-primary)')}
+            onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-tertiary)')}>
+            <span className="w-2 h-2 rounded-full" style={{ background: phase.statusInfo?.health ? HEALTH_COLOR[phase.statusInfo.health] : 'var(--border-strong)' }} />
+            {phase.statusInfo?.situation ? t(`report.sit_${phase.statusInfo.situation}`) : t('phaseStatus.setStatus')}
+          </button>
 
           <span className="text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>{entryCount} {t('template.entries')}</span>
 
@@ -920,6 +931,7 @@ export default function PlanPage({ projectId, onNavigateToRisk }: { projectId: s
   const [commentsEntry, setCommentsEntry] = useState<Entry | null>(null)
   const [pendingDate, setPendingDate] = useState<PendingDate | null>(null)
   const [addingPhase, setAddingPhase] = useState(false)
+  const [statusPhase, setStatusPhase] = useState<string | null | undefined>(undefined) // undefined = fechado; null = todas as frentes; id = foco numa frente
   const [newPhaseName, setNewPhaseName] = useState('')
   const [colMenuOpen, setColMenuOpen] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -1515,6 +1527,9 @@ export default function PlanPage({ projectId, onNavigateToRisk }: { projectId: s
           <Button size="xs" variant="pill" onClick={() => setAddingPhase(true)}>
             {t('plan.addPhase')}
           </Button>
+          <Button size="xs" variant="pill" onClick={() => setStatusPhase(null)}>
+            {t('phaseStatus.button')}
+          </Button>
         </div>
 
         <div className="flex-1" />
@@ -1619,6 +1634,7 @@ export default function PlanPage({ projectId, onNavigateToRisk }: { projectId: s
                     phaseNumber={phaseNumberMap.get(phaseId) ?? 0}
                     colSpan={columns.length}
                     collapsed={isCollapsed}
+                    onStatus={() => setStatusPhase(phaseId)}
                     onToggle={() => setCollapsedPhases((s) => {
                       const next = new Set(s)
                       if (next.has(phaseId)) next.delete(phaseId); else next.add(phaseId)
@@ -1722,6 +1738,10 @@ export default function PlanPage({ projectId, onNavigateToRisk }: { projectId: s
       )}
 
       {/* Create entry modal */}
+      {statusPhase !== undefined && (
+        <PhaseStatusModal project={project} focusPhaseId={statusPhase ?? undefined} onClose={() => setStatusPhase(undefined)} />
+      )}
+
       {addModal && (
         <EntryModal
           open

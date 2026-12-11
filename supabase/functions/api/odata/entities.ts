@@ -108,7 +108,9 @@ const Tasks: EntitySet = {
     p("IsDocumentation", "Edm.Boolean", (a) => `coalesce(${a}.is_documentation, false)`, {
       description: "Tarefa de projeto marcada como de documentação: seus Links e anexos aparecem em DocumentationItems (Source=Task). Pode ser alterada por PATCH.",
     }),
-    p("Order", "Edm.Int32", (a) => `coalesce(${a}."order", 0)`),
+    p("Order", "Edm.Int32", (a) => `coalesce(${a}."order", 0)`, {
+      description: "Posição de exibição dentro da fase (0 = primeira); para ver a ordem do plano use $filter=PhaseId eq <id>&$orderby=Order. Pode ser alterada por PATCH (as outras se reajustam) ou pela action Phases(id)/Open.ReorderTasks.",
+    }),
     p("Links", "Edm.String", (a) => `coalesce(${a}.links, '[]'::jsonb)`, { complex: Complex.Link, collection: true }),
     p("Subtasks", "Edm.String", (a) => `coalesce(${a}.subtasks, '[]'::jsonb)`, {
       complex: Complex.Subtask,
@@ -318,6 +320,18 @@ const Phases: EntitySet = {
     p("Name", "Edm.String", "name", { nullable: false }),
     p("Order", "Edm.Int32", (a) => `coalesce(${a}."order", 0)`),
     p("IsUnassigned", "Edm.Boolean", "is_unassigned"),
+    p("Health", "Edm.String", "health", { enum: Enums.PhaseHealth, description: "Saúde da frente (Green, Yellow, Red), definida por quem acompanha. Aparece em \"Status por frente\" do status report." }),
+    p("Situation", "Edm.String", "situation", { enum: Enums.PhaseSituation, description: "Situação da frente (InProduction, InDevelopment, InValidation, WaitingClient, WaitingThirdParty, OutOfScope)." }),
+    p("StatusSummary", "Edm.String", "status_summary", { description: "Resumo do estado da frente em uma linha (até 160 caracteres)." }),
+    p("NextStep", "Edm.String", "next_step", { description: "Próximo passo da frente; se depende de algo (ex.: aprovação do cliente), a condição vai aqui." }),
+    p("WithWhom", "Edm.String", (a) =>
+      `array(select case w when 'ploomes' then 'Ploomes' when 'client' then 'Client' when 'third_party' then 'ThirdParty' else w end from unnest(coalesce(${a}.with_whom, '{}'::text[])) with ordinality as t(w, i) order by i)`, {
+      collection: true,
+      pgArray: true,
+      description: "Com quem a frente está, em ordem (Ploomes, Client, ThirdParty). Para gravar, envie a lista na ordem em que a vez passa.",
+    }),
+    p("StatusUpdatedAt", "Edm.DateTimeOffset", "status_updated_at", { description: "Quando o status da frente foi atualizado pela última vez." }),
+    p("StatusUpdatedBy", "Edm.Guid", "status_updated_by"),
     p("CreatedAt", "Edm.DateTimeOffset", "created_at"),
   ],
   navs: [

@@ -1,4 +1,4 @@
-// GERADO por tools/sync-domain.ts — NÃO EDITAR. Origem: src/types/index.ts (sha256 59c4b6a4fa898cc9dd23396e11a644818652150379b423124cfd5005fcc584d7)
+// GERADO por tools/sync-domain.ts — NÃO EDITAR. Origem: src/types/index.ts (sha256 e64fbd8a8b53143926c0330d023bb7dd703e0742fa103c18e8a692d60cd14618)
 export type EntryType = 'task' | 'milestone' | 'meeting'
 export type RiskFlag = 'none' | 'warning' | 'critical'
 export type EntryStatus = 'pending' | 'todo' | 'in_progress' | 'validation' | 'done' | 'blocked' | 'overdue'
@@ -115,11 +115,31 @@ export interface CancelledTask {
   incidentId?: string
 }
 
+/** Saúde de uma frente (fase) no report: escolhida por quem acompanha, não calculada. */
+export type PhaseHealth = 'green' | 'yellow' | 'red'
+export type PhaseSituation = 'in_production' | 'in_development' | 'in_validation' | 'waiting_client' | 'waiting_third_party' | 'out_of_scope'
+/** Quem precisa agir: a Ploomes, o cliente ou um terceiro. */
+export type PhaseSide = 'ploomes' | 'client' | 'third_party'
+
+/** Retrato da frente para o status report. Tudo opcional: fase sem preenchimento não aparece em "Status por frente". */
+export interface PhaseStatusInfo {
+  health?: PhaseHealth
+  situation?: PhaseSituation
+  /** Uma linha. */
+  summary?: string
+  nextStep?: string
+  /** Na ordem em que a vez passa: ['ploomes','client'] = "Ploomes, depois Cliente". */
+  withWhom?: PhaseSide[]
+  updatedAt?: string
+  updatedBy?: string
+}
+
 export interface Phase {
   id: string
   name: string
   order: number
   entries: Entry[]
+  statusInfo?: PhaseStatusInfo
   /** Hidden bucket phase, auto-created per project to hold tasks that are
    *  hiddenFromPlan and have no real phase — never shown in phase pickers. */
   isUnassigned?: boolean
@@ -146,12 +166,25 @@ export interface Risk {
   actionTasks: ActionTask[]
 }
 
+/** Modelo de report: seções, opções, ordem e frentes salvas com um nome, compartilhado por quem acessa o projeto. */
+export interface ReportModel {
+  id: string
+  name: string
+  /** ReportConfig (utils/statusReport) sem o comentário do período. */
+  config: Record<string, unknown>
+  createdAt: string
+  updatedAt: string
+  createdBy?: string
+}
+
 export interface ReportLink {
   id: string
   storagePath: string
   label: string
   generatedAt: string
   createdBy?: string
+  /** Comentário do período escrito ao gerar o link. */
+  comment?: string
   /** Set client-side from the storage path — never persisted. */
   url?: string
 }
@@ -366,6 +399,7 @@ export interface Project {
   phases: Phase[]
   risks: Risk[]
   reportLinks: ReportLink[]
+  reportModels?: ReportModel[]
   delayLog: DelayLogEntry[]
   team: TeamMember[]
   links: Link[]

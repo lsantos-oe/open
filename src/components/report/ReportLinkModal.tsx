@@ -56,7 +56,7 @@ export default function ReportLinkModal({ project, settings, config, onClose }: 
     try {
       const html = buildStatusReportHtml(project, settings, config, { clientLabel: projectClientLabel(project, clients, clientGroups) })
       const overwriteId = target === 'new' ? undefined : target
-      await generateReportLink(project.id, html, label.trim() || defaultLabel(), overwriteId)
+      await generateReportLink(project.id, html, label.trim() || defaultLabel(), overwriteId, config.comment)
       const updated = useAppStore.getState().projects.find((p) => p.id === project.id)?.reportLinks ?? []
       const link = overwriteId ? updated.find((l) => l.id === overwriteId) : updated[updated.length - 1]
       if (link) setResult(link)

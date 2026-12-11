@@ -1,9 +1,10 @@
 import { isLate } from './statusCalc'
 import i18n from '@/i18n'
-import { Project, AppSettings, Entry, Phase, ProjectCharter } from '@/types'
+import { Project, AppSettings, Entry, Phase, ProjectCharter, OpenPoint, PhaseSide } from '@/types'
 import { projectDurationDays, projectDateRange, isProjectDelayed } from './projectStats'
 import { computeVariance } from './dateEngine'
 import { markdownToSafeHtml, markdownToPlainText } from './docText'
+import { localTodayISO } from './closeOut'
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
@@ -25,18 +26,40 @@ export interface ReportOpts {
   clientLabel?: string
 }
 
+export type SectionKey =
+  | 'comment' | 'summary' | 'phaseStatus' | 'overview' | 'team' | 'charter' | 'milestones'
+  | 'openPoints' | 'notes' | 'plan' | 'delayLog' | 'risks'
+
+/** Ordem padrão das seções (as que já existiam mantêm a posição relativa de sempre). */
+export const DEFAULT_SECTION_ORDER: SectionKey[] = [
+  'comment', 'summary', 'phaseStatus', 'overview', 'team', 'charter', 'milestones', 'openPoints', 'notes', 'plan', 'delayLog', 'risks',
+]
+
+/** Bloco de texto livre (ex.: "Fora do escopo"): um título e um texto, com a posição escolhida na ordem. */
+export interface ReportTextBlock {
+  id: string
+  title: string
+  text: string
+}
+
+export type ReportLang = 'pt' | 'en' | 'es'
+
 export interface ReportConfig {
   layout: 'standard' | 'ploomes'
   header: ReportHeaderWidgets
-  sections: {
-    summary: boolean
-    team: boolean
-    charter: boolean
-    milestones: boolean
-    plan: boolean
-    delayLog: boolean
-    risks: boolean
-  }
+  /** Idioma dos títulos e rótulos do report; sem ele usa o do projeto. Textos escritos à mão ficam como foram digitados. */
+  lang?: ReportLang
+  /** Comentário do período: escrito a cada report e nunca vai para um modelo. */
+  comment: string
+  sections: Record<SectionKey, boolean>
+  /** Ordem de exibição: chave de seção ou `block:<id>` de um bloco de texto. */
+  order: string[]
+  blocks: ReportTextBlock[]
+  /** Frentes (fases) que entram nas seções que as listam; null = todas. */
+  phaseIds: string[] | null
+  openPoints: { includeResolved: boolean; groupBy: 'none' | 'priority' }
+  /** periodDays 0 = todo o histórico. */
+  notes: { periodDays: number; includeMeetings: boolean }
   planColumns: {
     type: boolean
     responsible: boolean
@@ -60,15 +83,26 @@ export function defaultHeaderWidgets(layout: ReportConfig['layout']): ReportHead
 export const DEFAULT_REPORT_CONFIG: ReportConfig = {
   layout: 'standard',
   header: defaultHeaderWidgets('standard'),
+  comment: '',
   sections: {
+    comment: true,
     summary: true,
+    phaseStatus: true,   // só aparece se alguma frente tiver status preenchido
+    overview: false,
     team: false,
     charter: false,
     milestones: true,
+    openPoints: false,   // conteúdo da operação: quem publica liga de propósito
+    notes: false,
     plan: true,
     delayLog: true,
     risks: true,
   },
+  order: [...DEFAULT_SECTION_ORDER],
+  blocks: [],
+  phaseIds: null,
+  openPoints: { includeResolved: false, groupBy: 'none' },
+  notes: { periodDays: 15, includeMeetings: true },
   planColumns: {
     type: true,
     responsible: true,
@@ -81,6 +115,68 @@ export const DEFAULT_REPORT_CONFIG: ReportConfig = {
     duration: false,
     status: true,
   },
+}
+
+const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback)
+
+/** Qualquer configuração (salva num modelo, no navegador, de uma versão antiga) → ReportConfig completo e válido. */
+export function normalizeReportConfig(raw: unknown): ReportConfig {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>
+  const d = DEFAULT_REPORT_CONFIG
+  const layout: ReportConfig['layout'] = r.layout === 'ploomes' ? 'ploomes' : 'standard'
+
+  const blocks: ReportTextBlock[] = (Array.isArray(r.blocks) ? r.blocks : [])
+    .filter((b: any) => b && typeof b.id === 'string' && b.id)
+    .map((b: any) => ({ id: b.id, title: String(b.title ?? '').slice(0, 120), text: String(b.text ?? '').slice(0, 20000) }))
+  const blockKeys = new Set(blocks.map((b) => `block:${b.id}`))
+
+  // ordem: o que a pessoa salvou (só chaves válidas, sem repetir) + o que faltar na posição padrão + blocos novos no fim
+  const known = new Set<string>(DEFAULT_SECTION_ORDER)
+  const order: string[] = []
+  for (const k of Array.isArray(r.order) ? r.order : []) {
+    if (typeof k === 'string' && (known.has(k) || blockKeys.has(k)) && !order.includes(k)) order.push(k)
+  }
+  DEFAULT_SECTION_ORDER.forEach((key, i) => {
+    if (order.includes(key)) return
+    let at = 0
+    for (let j = i - 1; j >= 0; j--) {
+      const idx = order.indexOf(DEFAULT_SECTION_ORDER[j])
+      if (idx >= 0) { at = idx + 1; break }
+    }
+    order.splice(at, 0, key)
+  })
+  for (const k of blockKeys) if (!order.includes(k)) order.push(k)
+
+  const sections = { ...d.sections }
+  for (const k of DEFAULT_SECTION_ORDER) sections[k] = bool(r.sections?.[k], d.sections[k])
+
+  const planColumns = { ...d.planColumns }
+  for (const k of Object.keys(planColumns) as (keyof ReportConfig['planColumns'])[]) planColumns[k] = bool(r.planColumns?.[k], d.planColumns[k])
+
+  const headerDefaults = defaultHeaderWidgets(layout)
+  const header = { ...headerDefaults }
+  for (const k of Object.keys(header) as (keyof ReportHeaderWidgets)[]) header[k] = bool(r.header?.[k], headerDefaults[k])
+
+  const periodDays = Number(r.notes?.periodDays)
+  return {
+    layout,
+    header,
+    lang: r.lang === 'pt' || r.lang === 'en' || r.lang === 'es' ? r.lang : undefined,
+    comment: typeof r.comment === 'string' ? r.comment.slice(0, 20000) : '',
+    sections,
+    order,
+    blocks,
+    phaseIds: Array.isArray(r.phaseIds) ? r.phaseIds.filter((x: unknown): x is string => typeof x === 'string') : null,
+    openPoints: {
+      includeResolved: bool(r.openPoints?.includeResolved, d.openPoints.includeResolved),
+      groupBy: r.openPoints?.groupBy === 'priority' ? 'priority' : 'none',
+    },
+    notes: {
+      periodDays: Number.isFinite(periodDays) && periodDays >= 0 ? Math.floor(periodDays) : d.notes.periodDays,
+      includeMeetings: bool(r.notes?.includeMeetings, d.notes.includeMeetings),
+    },
+    planColumns,
+  }
 }
 
 // ─── CSS ──────────────────────────────────────────────────────────────────────
@@ -145,6 +241,17 @@ body {
 .report-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .report-chip { border: 1px solid #E7E5E4; border-radius: 6px; padding: 3px 9px; font-size: 11px; color: #57534E; font-weight: 500; }
 .report-chip-status { background: #1C1917; border-color: #1C1917; color: #fff; font-weight: 600; }
+.comment-box { border-left: 3px solid #E8590C; background: #FAFAF9; padding: 10px 14px; border-radius: 0 6px 6px 0; margin-top: 0; }
+.health { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 500; }
+.health-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: #A8A29E; }
+.health-green .health-dot { background: #16A34A; }
+.health-yellow .health-dot { background: #D97706; }
+.health-red .health-dot { background: #DC2626; }
+.text-small-muted { font-size: 11px; color: #A8A29E; font-weight: 400; }
+.group-row td { background: #FAFAF9; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #78716C; }
+.note-item { margin-bottom: 12px; }
+.note-head { font-weight: 600; color: #1C1917; }
+.note-date { color: #A8A29E; font-weight: 400; margin-right: 8px; }
 .report-date-block { text-align: right; }
 .report-date-label {
   font-family: 'Manrope', sans-serif;
@@ -433,8 +540,12 @@ const PLOOMES_OVERRIDES = `
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
-function t(key: string): string {
-  return i18n.t(key) as string
+/** Tradutor do report em montagem (o idioma escolhido); fora de uma montagem usa o do app. */
+let reportT: ((key: string, opts?: Record<string, unknown>) => string) | null = null
+let reportLang = 'pt'
+
+function t(key: string, opts?: Record<string, unknown>): string {
+  return (reportT ?? (i18n.t.bind(i18n) as unknown as (k: string, o?: Record<string, unknown>) => string))(key, opts)
 }
 
 function esc(str: string | undefined | null): string {
@@ -459,8 +570,27 @@ function reportPhases(project: Project): Phase[] {
 /** Itens que aparecem no plano do projeto (os ocultos do plano ficam de fora do report). */
 const inPlan = (e: Entry) => !e.hiddenFromPlan
 
+/** Hoje no relógio de quem gera (toISOString daria o dia seguinte depois das 21h em São Paulo). */
 function todayISO(): string {
-  return new Date().toISOString().split('T')[0]
+  return localTodayISO()
+}
+
+function localISO(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+/** Dia (no relógio local) de um instante ISO. */
+const localDateOf = (iso: string): string => localISO(new Date(iso))
+function addDaysISO(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00`)
+  d.setDate(d.getDate() + n)
+  return localISO(d)
+}
+
+/** Frentes que entram: sem a fase-balde e só as escolhidas na configuração (todas, se nada foi escolhido). */
+function selectedPhases(project: Project, config: ReportConfig): Phase[] {
+  const ids = config.phaseIds
+  return reportPhases(project).filter((ph) => !ids || ids.includes(ph.id))
 }
 
 function todayFormatted(fmt: string): string {
@@ -619,10 +749,10 @@ function buildCharterSection(project: Project): string {
   `
 }
 
-function buildMilestonesSection(project: Project, settings: AppSettings): string {
+function buildMilestonesSection(project: Project, settings: AppSettings, config: ReportConfig): string {
   const today = todayISO()
   const milestones: Array<Entry & { phaseName: string }> = []
-  for (const ph of reportPhases(project)) {
+  for (const ph of selectedPhases(project, config)) {
     for (const e of ph.entries) {
       if (e.type === 'milestone' && inPlan(e)) milestones.push({ ...e, phaseName: ph.name })
     }
@@ -703,7 +833,7 @@ function buildPlanSection(project: Project, settings: AppSettings, config: Repor
 
   const bodyRows: string[] = []
 
-  for (const phase of reportPhases(project)) {
+  for (const phase of selectedPhases(project, config)) {
     bodyRows.push(`
       <tr class="phase-row no-break">
         <td colspan="${cols.length}">${esc(phase.name)}</td>
@@ -913,6 +1043,216 @@ function buildRisksSection(project: Project): string {
   `
 }
 
+// ─── seções novas: comentário, status por frente, visão geral, pontos em aberto, notas e atas, blocos ──
+
+const rich = (md: string) => markdownToSafeHtml(md)
+
+function buildCommentSection(config: ReportConfig): string {
+  if (!config.comment.trim()) return ''
+  return `
+    <div class="section">
+      <div class="section-title">${t('report.secComment')}</div>
+      <div class="comment-box charter-doc">${rich(config.comment)}</div>
+    </div>
+  `
+}
+
+function buildBlockSection(block: ReportTextBlock): string {
+  if (!block.title.trim() && !block.text.trim()) return ''
+  return `
+    <div class="section">
+      ${block.title.trim() ? `<div class="section-title">${esc(block.title)}</div>` : ''}
+      <div class="charter-doc" style="margin-top:0;">${rich(block.text)}</div>
+    </div>
+  `
+}
+
+function buildOverviewSection(project: Project): string {
+  const html = project.overview ? rich(project.overview) : ''
+  if (!html) return ''
+  return `
+    <div class="section">
+      <div class="section-title">${t('report.secOverview')}</div>
+      <div class="charter-doc" style="margin-top:0;">${html}</div>
+    </div>
+  `
+}
+
+/** Data-alvo da frente: a do marco mais tardio da fase; "A definir" enquanto algum marco aberto não tem data. */
+function phaseTarget(phase: Phase, fmt: string): string {
+  const ms = phase.entries.filter((e) => e.type === 'milestone' && inPlan(e))
+  if (ms.length === 0) return '<span class="text-muted">—</span>'
+  const dateOf = (m: Entry) => m.plannedDate ?? m.plannedEnd
+  const undated = ms.some((m) => m.status !== 'done' && !m.actualEnd && !dateOf(m))
+  const dates = ms.map(dateOf).filter((d): d is string => !!d).sort()
+  if (undated || dates.length === 0) return `<span class="text-muted">${t('report.dateTbd')}</span>`
+  return fmtDate(dates[dates.length - 1], fmt)
+}
+
+function withWhomText(sides: PhaseSide[] | undefined): string {
+  if (!sides?.length) return '<span class="text-muted">—</span>'
+  return sides.map((sd, i) => `${i > 0 ? `${t('report.sideThen')} ` : ''}${esc(t(`report.side_${sd}`))}`).join(', ')
+}
+
+function buildPhaseStatusSection(project: Project, settings: AppSettings, config: ReportConfig): string {
+  const phases = selectedPhases(project, config)
+  if (!phases.some((ph) => ph.statusInfo)) return ''
+  const dash = '<span class="text-muted">—</span>'
+  const rows = phases.map((ph) => {
+    const st = ph.statusInfo
+    const health = st?.health
+      ? `<span class="health health-${st.health}"><span class="health-dot"></span>${esc(t(`report.health_${st.health}`))}</span>`
+      : dash
+    const updated = st?.updatedAt ? `<div class="text-small-muted">${t('report.updatedOn')} ${fmtDate(localDateOf(st.updatedAt), settings.dateFormat)}</div>` : ''
+    return `
+      <tr class="no-break">
+        <td class="font-medium">${esc(ph.name)}${updated}</td>
+        <td>${health}</td>
+        <td>${st?.situation ? esc(t(`report.sit_${st.situation}`)) : dash}</td>
+        <td>${esc(st?.summary) || dash}</td>
+        <td>${esc(st?.nextStep) || dash}</td>
+        <td style="white-space:nowrap;">${phaseTarget(ph, settings.dateFormat)}</td>
+        <td>${withWhomText(st?.withWhom)}</td>
+      </tr>
+    `
+  }).join('')
+  return `
+    <div class="section">
+      <div class="section-title">${t('report.secPhaseStatus')}</div>
+      <table style="table-layout:auto;">
+        <thead>
+          <tr>
+            <th>${t('report.colFront')}</th><th>${t('report.colHealth')}</th><th>${t('report.colSituation')}</th>
+            <th>${t('report.colSummary')}</th><th>${t('report.colNextStep')}</th><th>${t('report.colTarget')}</th><th>${t('report.colWithWhom')}</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  `
+}
+
+const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 }
+const PRIORITY_PILL: Record<string, string> = { high: 'pill-late', medium: 'pill-mon', low: 'pill-pend' }
+
+function buildOpenPointsSection(project: Project, settings: AppSettings, config: ReportConfig): string {
+  const today = todayISO()
+  const cutoff = addDaysISO(today, -30)
+  const points = (project.openPoints ?? []).filter((op) =>
+    op.status === 'open' || (config.openPoints.includeResolved && !!op.resolvedAt && localDateOf(op.resolvedAt) >= cutoff))
+  if (points.length === 0) return ''
+
+  const entryNames = new Map<string, string>()
+  const addNames = (entries: Entry[]) => { for (const e of entries) { entryNames.set(e.id, e.name); addNames(e.subtasks) } }
+  for (const ph of project.phases) addNames(ph.entries)
+
+  const sorted = [...points].sort((a, b) =>
+    (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1)
+    || (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9)
+    || a.createdAt.localeCompare(b.createdAt))
+
+  const row = (op: OpenPoint) => {
+    const open = op.status === 'open'
+    const days = open ? Math.max(0, Math.floor((Date.now() - new Date(op.createdAt).getTime()) / 86_400_000)) : undefined
+    const overdue = open && !!op.dueDate && op.dueDate < today
+    return `
+      <tr class="no-break">
+        <td class="font-medium">${esc(op.title)}${open ? '' : ` ${pill('done', t('report.resolvedPill'))}`}</td>
+        <td><span class="pill ${PRIORITY_PILL[op.priority] ?? 'pill-pend'}">${esc(t(`report.prio_${op.priority}`))}</span></td>
+        <td>${esc(op.responsible) || '<span class="text-muted">—</span>'}</td>
+        <td style="white-space:nowrap;">${op.dueDate ? `<span class="${overdue ? 'text-danger' : ''}">${fmtDate(op.dueDate, settings.dateFormat)}</span>` : '<span class="text-muted">—</span>'}</td>
+        <td style="text-align:right;white-space:nowrap;">${days !== undefined ? `${days}d` : '<span class="text-muted">—</span>'}</td>
+        <td>${esc(op.linkedEntryId ? entryNames.get(op.linkedEntryId) : '') || '<span class="text-muted">—</span>'}</td>
+      </tr>
+    `
+  }
+
+  let body = ''
+  if (config.openPoints.groupBy === 'priority') {
+    for (const prio of ['high', 'medium', 'low']) {
+      const group = sorted.filter((op) => op.priority === prio)
+      if (group.length === 0) continue
+      body += `<tr class="group-row no-break"><td colspan="6">${esc(t(`report.prio_${prio}`))} · ${group.length}</td></tr>${group.map(row).join('')}`
+    }
+  } else {
+    body = sorted.map(row).join('')
+  }
+
+  return `
+    <div class="section">
+      <div class="section-title">${t('report.secOpenPoints')}</div>
+      <table style="table-layout:auto;">
+        <thead>
+          <tr>
+            <th>${t('report.colPoint')}</th><th>${t('report.colPriority')}</th><th>${t('report.responsible')}</th>
+            <th>${t('report.colDue')}</th><th style="text-align:right;">${t('report.colDaysOpen')}</th><th>${t('report.colImpacted')}</th>
+          </tr>
+        </thead>
+        <tbody>${body}</tbody>
+      </table>
+    </div>
+  `
+}
+
+/** Notas manuais do diário e atas de reunião do período (os eventos automáticos do histórico ficam de fora). */
+function buildNotesSection(project: Project, settings: AppSettings, config: ReportConfig): string {
+  const days = config.notes.periodDays
+  const cutoff = days > 0 ? addDaysISO(todayISO(), -days) : ''
+  type Item = { date: string; label: string; title: string; body: string }
+  const items: Item[] = []
+  for (const h of project.history ?? []) {
+    if (!h.isManualNote) continue
+    const date = localDateOf(h.createdAt)
+    if (cutoff && date < cutoff) continue
+    items.push({ date, label: t('report.noteNote'), title: h.title, body: h.detail ? rich(h.detail) : '' })
+  }
+  if (config.notes.includeMeetings) {
+    for (const m of project.meetings ?? []) {
+      const date = m.date.slice(0, 10)
+      if (cutoff && date < cutoff) continue
+      const actions = m.items.length === 0 ? '' : `<ul>${m.items.map((it) => `<li><strong>${esc(t(`report.item_${it.type}`))}:</strong> ${esc(it.text)}${it.responsible ? ` — ${esc(it.responsible)}` : ''}${it.dueDate ? ` (${fmtDate(it.dueDate, settings.dateFormat)})` : ''}</li>`).join('')}</ul>`
+      items.push({ date, label: t('report.noteMeeting'), title: m.title, body: `${m.notes ? rich(m.notes) : ''}${actions}` })
+    }
+  }
+  if (items.length === 0) return ''
+  items.sort((a, b) => b.date.localeCompare(a.date))
+  return `
+    <div class="section">
+      <div class="section-title">${t('report.secNotes')}</div>
+      ${items.map((it) => `
+        <div class="note-item no-break">
+          <div class="note-head"><span class="note-date">${fmtDate(it.date, settings.dateFormat)}</span>${esc(it.label)} · ${esc(it.title)}</div>
+          ${it.body ? `<div class="charter-doc" style="margin-top:4px;">${it.body}</div>` : ''}
+        </div>`).join('')}
+    </div>
+  `
+}
+
+/** Monta as seções na ordem escolhida; seção desligada ou sem conteúdo não deixa buraco. */
+function renderSections(project: Project, settings: AppSettings, config: ReportConfig): string {
+  const builders: Record<SectionKey, () => string> = {
+    comment: () => buildCommentSection(config),
+    summary: () => buildSummarySection(project, settings),
+    phaseStatus: () => buildPhaseStatusSection(project, settings, config),
+    overview: () => buildOverviewSection(project),
+    team: () => buildTeamSection(project),
+    charter: () => buildCharterSection(project),
+    milestones: () => buildMilestonesSection(project, settings, config),
+    openPoints: () => buildOpenPointsSection(project, settings, config),
+    notes: () => buildNotesSection(project, settings, config),
+    plan: () => buildPlanSection(project, settings, config),
+    delayLog: () => buildDelaySection(project, settings, config.layout),
+    risks: () => buildRisksSection(project),
+  }
+  return config.order.map((key) => {
+    if (key.startsWith('block:')) {
+      const block = config.blocks.find((b) => `block:${b.id}` === key)
+      return block ? buildBlockSection(block) : ''
+    }
+    return config.sections[key as SectionKey] ? builders[key as SectionKey]() : ''
+  }).join('')
+}
+
 // ─── standard layout ──────────────────────────────────────────────────────────
 
 /** Linhas e etiquetas do cabeçalho, conforme os widgets ligados (iguais nos dois layouts). */
@@ -965,19 +1305,12 @@ function buildStandardFooter(project: Project, config: ReportConfig): string {
 }
 
 function buildStandardHTML(project: Project, settings: AppSettings, config: ReportConfig, opts: ReportOpts): string {
-  const s   = config.sections
-  const lang = i18n.language ?? 'pt'
+  const lang = reportLang
 
   const body = `
     <div class="page">
       ${buildStandardHeader(project, settings, config, opts)}
-      ${s.summary    ? buildSummarySection(project, settings)                      : ''}
-      ${s.team       ? buildTeamSection(project)                                   : ''}
-      ${s.charter    ? buildCharterSection(project)                                : ''}
-      ${s.milestones ? buildMilestonesSection(project, settings)                   : ''}
-      ${s.plan       ? buildPlanSection(project, settings, config)                 : ''}
-      ${s.delayLog   ? buildDelaySection(project, settings, config.layout)         : ''}
-      ${s.risks      ? buildRisksSection(project)                                  : ''}
+      ${renderSections(project, settings, config)}
       ${buildStandardFooter(project, config)}
     </div>
   `
@@ -1020,19 +1353,12 @@ function buildPloomesFooter(project: Project, config: ReportConfig): string {
 }
 
 function buildPloomesHTML(project: Project, settings: AppSettings, config: ReportConfig, opts: ReportOpts): string {
-  const s    = config.sections
-  const lang = i18n.language ?? 'pt'
+  const lang = reportLang
 
   const body = `
     ${buildPloomesHeader(project, settings, config, opts)}
     <div class="page ploomes-body">
-      ${s.summary    ? buildSummarySection(project, settings)                      : ''}
-      ${s.team       ? buildTeamSection(project)                                   : ''}
-      ${s.charter    ? buildCharterSection(project)                                : ''}
-      ${s.milestones ? buildMilestonesSection(project, settings)                   : ''}
-      ${s.plan       ? buildPlanSection(project, settings, config)                 : ''}
-      ${s.delayLog   ? buildDelaySection(project, settings, config.layout)         : ''}
-      ${s.risks      ? buildRisksSection(project)                                  : ''}
+      ${renderSections(project, settings, config)}
     </div>
     ${buildPloomesFooter(project, config)}
   `
@@ -1070,9 +1396,19 @@ export function buildStatusReportHtml(
   config: ReportConfig,
   opts: ReportOpts = {},
 ): string {
-  return config.layout === 'ploomes'
-    ? buildPloomesHTML(project, settings, config, opts)
-    : buildStandardHTML(project, settings, config, opts)
+  const cfg = normalizeReportConfig(config)
+  const lang: ReportLang = cfg.lang ?? (project.language as ReportLang) ?? 'pt'
+  const prevT = reportT, prevLang = reportLang
+  reportT = i18n.getFixedT(lang) as unknown as typeof reportT
+  reportLang = lang
+  try {
+    return cfg.layout === 'ploomes'
+      ? buildPloomesHTML(project, settings, cfg, opts)
+      : buildStandardHTML(project, settings, cfg, opts)
+  } finally {
+    reportT = prevT
+    reportLang = prevLang
+  }
 }
 
 export async function generateStatusReport(

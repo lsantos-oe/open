@@ -209,6 +209,19 @@ export const ACTIONS: ActionDef[] = [
     example: { Text: "Bloqueado aguardando o cliente." },
     run: (ctx, id, b) => tasks.addComment(ctx, id!, b),
   },
+  // ── Phases
+  {
+    name: "ReorderTasks",
+    kind: "action",
+    boundTo: "Phases",
+    scope: "write",
+    returns: "Edm.Untyped",
+    description:
+      "Reordena a exibição das tarefas da fase. TaskIds na ordem desejada: com todas as tarefas da fase define a ordem completa; com só algumas, elas trocam de lugar entre si nas posições que já ocupam. Para mover uma só, use PATCH Tasks com Order.",
+    params: [p("TaskIds", "Collection(Edm.Guid)", true, "Ids das tarefas na ordem em que devem aparecer.")],
+    example: { TaskIds: ["<id da tarefa 1>", "<id da tarefa 2>", "<id da tarefa 3>"] },
+    run: (ctx, id, b) => tasks.reorderTasks(ctx, { ...(b as Record<string, unknown>), PhaseId: id }),
+  },
   // ── Projects
   ...(["Archive", "Unarchive"] as const).map((n): ActionDef => ({
     name: n,

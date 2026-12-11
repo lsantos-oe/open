@@ -26,6 +26,9 @@ Regras:
    ou no item Incident do intake; sem essa resposta a gravação é recusada.
 9c. Tarefa que já aconteceu (carga de histórico): crie com Status Done (ou InProgress) e informe ActualStart/ActualEnd;
    sem elas o Open grava a data de hoje como início e fim reais.
+9d. Ordem de exibição das tarefas na fase: a ordem do plano é o campo Order (0 = primeira; leia com $orderby=Order e
+   $filter=PhaseId eq <id>; get_project já traz as tarefas de cada fase nessa ordem). Para mover uma tarefa use update_task
+   com Order; para reorganizar várias de uma vez use reorder_tasks (PhaseId + TaskIds na ordem desejada).
 10. Tudo tem um código curto (ex.: C26000123): a letra diz o que é (C cliente, P projeto, I incidente, T tarefa,
     K contato, G grupo de clientes, R risco, D documentação). Se a pessoa citar um código, use resolve_code. Ao citar
     algo, mostre o código e o link do app (<app>/r/<código> abre qualquer um).

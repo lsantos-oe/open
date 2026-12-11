@@ -78,6 +78,8 @@ export const TaskPatch = z.object({
   IsDocumentation: z.boolean().optional(),
   Links: z.array(LinkInput).max(20).optional(),
   PhaseId: Guid.optional(),
+  /** Posição de exibição (0 = primeira) entre as tarefas da mesma fase (ou do incidente/avulsas); as demais se reajustam. Com PhaseId, vale na fase nova. */
+  Order: z.number().int().min(0).max(100_000).optional().describe("Posição na lista da fase (0 = primeira). As outras tarefas se reajustam; acima do total vai para o fim."),
   Status: zEnum(Enums.TaskStatus).optional(),
   PlannedStart: IsoDate.optional(),
   PlannedEnd: IsoDate.optional(),
@@ -88,6 +90,13 @@ export const TaskPatch = z.object({
   DurationHours: z.number().positive().max(1000).nullable().optional(),
   DependsOn: z.array(Guid).max(50).optional(),
   Delay: DelayInput.optional(),
+}).strict();
+
+/** Reordena as tarefas de uma fase (ou de um incidente): as citadas trocam de lugar entre si, nas posições que já ocupam. */
+export const ReorderTasksInput = z.object({
+  PhaseId: Guid.optional(),
+  IncidentId: Guid.optional(),
+  TaskIds: z.array(Guid).min(2).max(500).describe("Ids das tarefas na ordem em que devem aparecer. Se citar todas as tarefas da fase, define a ordem completa; se citar só algumas, elas se reorganizam entre si nas posições que já ocupam."),
 }).strict();
 
 export const SetStatusInput = z.object({ Status: zEnum(Enums.TaskStatus), Note: z.string().trim().max(5000).optional() }).strict();
@@ -157,6 +166,72 @@ async function nextOrder(ctx: Ctx, where: { phaseId?: string; incidentId?: strin
     ? await ctx.tx<{ n: number }[]>`select coalesce(max("order") + 1, 0)::int as n from entries where incident_id = ${where.incidentId}`
     : await ctx.tx<{ n: number }[]>`select coalesce(max("order") + 1, 0)::int as n from entries where project_id is null and incident_id is null`;
   return r.n;
+}
+
+type OrderScope = { phaseId?: string; incidentId?: string; standalone?: boolean };
+
+const orderScopeOf = (row: Row): OrderScope =>
+  row.phase_id ? { phaseId: row.phase_id } : row.incident_id ? { incidentId: row.incident_id } : { standalone: true };
+
+/** Tarefas do mesmo grupo de exibição, na ordem atual (canceladas ficam no fim). */
+async function orderedSiblings(ctx: Ctx, where: OrderScope): Promise<{ id: string; cancelled: boolean }[]> {
+  const rows = where.phaseId
+    ? await ctx.tx<Row[]>`select id, cancelled_at is not null as cancelled from entries where phase_id = ${where.phaseId} order by "order", created_at, id`
+    : where.incidentId
+    ? await ctx.tx<Row[]>`select id, cancelled_at is not null as cancelled from entries where incident_id = ${where.incidentId} order by "order", created_at, id`
+    : await ctx.tx<Row[]>`select id, cancelled_at is not null as cancelled from entries where project_id is null and incident_id is null order by "order", created_at, id`;
+  const list = rows.map((r) => ({ id: r.id as string, cancelled: !!r.cancelled }));
+  return [...list.filter((r) => !r.cancelled), ...list.filter((r) => r.cancelled)];
+}
+
+/** Grava 0..n-1 na ordem recebida (só toca as linhas que mudam). */
+async function writeOrder(ctx: Ctx, ids: string[]) {
+  if (!ids.length) return;
+  await ctx.tx`
+    update entries e set "order" = v.o
+    from unnest(${ctx.tx.array(ids, 2950)}::uuid[], ${ctx.tx.array(ids.map((_, i) => i), 23)}::int[]) as v(id, o)
+    where e.id = v.id and e."order" is distinct from v.o`;
+}
+
+/** Leva uma tarefa para a posição pedida (0 = primeira) entre as do grupo. */
+async function moveToPosition(ctx: Ctx, row: Row, position: number) {
+  const list = await orderedSiblings(ctx, orderScopeOf(row));
+  const rest = list.filter((r) => r.id !== row.id);
+  const active = rest.filter((r) => !r.cancelled);
+  active.splice(Math.min(position, active.length), 0, { id: row.id, cancelled: false });
+  await writeOrder(ctx, [...active, ...rest.filter((r) => r.cancelled)].map((r) => r.id));
+}
+
+export async function reorderTasks(ctx: Ctx, body: unknown): Promise<{ Moved: number }> {
+  const d = parseBody(ReorderTasksInput, body);
+  if (!!d.PhaseId === !!d.IncidentId) throw validation("Informe PhaseId (fase de projeto) ou IncidentId, só um dos dois.", "PhaseId");
+  if (new Set(d.TaskIds).size !== d.TaskIds.length) throw validation("TaskIds repete uma tarefa.", "TaskIds");
+
+  let where: OrderScope;
+  if (d.PhaseId) {
+    const [ph] = await ctx.tx<Row[]>`select id, project_id from phases where id = ${d.PhaseId}`;
+    if (!ph) throw notFound(`Phases(${d.PhaseId}) não encontrada.`);
+    await lockScope(ctx, { kind: "project", id: ph.project_id });
+    where = { phaseId: d.PhaseId };
+  } else {
+    await lockScope(ctx, { kind: "incident", id: d.IncidentId! });
+    where = { incidentId: d.IncidentId };
+  }
+
+  const list = await orderedSiblings(ctx, where);
+  const byId = new Map(list.map((r) => [r.id, r]));
+  const foreign = d.TaskIds.filter((id) => !byId.has(id) || byId.get(id)!.cancelled);
+  if (foreign.length) throw validation(`Tarefas que não estão (ativas) nesta ${d.PhaseId ? "fase" : "lista"}: ${foreign.join(", ")}.`, "TaskIds");
+
+  // as citadas ocupam, na ordem pedida, as posições que já ocupavam
+  const wanted = new Set(d.TaskIds);
+  const slots = list.map((r, i) => (wanted.has(r.id) ? i : -1)).filter((i) => i >= 0);
+  const next = list.map((r) => r.id);
+  slots.forEach((slot, i) => { next[slot] = d.TaskIds[i]; });
+  const before = list.map((r) => r.id);
+  const moved = next.filter((id, i) => id !== before[i]).length;
+  await writeOrder(ctx, next);
+  return { Moved: moved };
 }
 
 async function unassignedPhase(ctx: Ctx, projectId: string): Promise<string> {
@@ -471,6 +546,7 @@ export async function updateTask(ctx: Ctx, id: string, body: unknown, ifMatch?: 
     set.updated_by = ctx.user.id;
     await ctx.tx`update entries set ${ctx.tx(set)} where id = ${id}`;
   }
+  if (d.Order !== undefined) await moveToPosition(ctx, { ...row, phase_id: set.phase_id ?? row.phase_id }, d.Order);
 
   if (newOwners) {
     const prevIds = new Set(((row.owners ?? []) as EntryOwner[]).filter((o) => o.type === "member").map((o) => o.memberId));

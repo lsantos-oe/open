@@ -257,7 +257,7 @@ function buildServer(user: AuthUser, root: string): McpServer {
   }, async (a) => {
     const s = new Set(a.sections ?? ["phases", "clients", "risks", "open_points"]);
     const ex: string[] = [];
-    if (s.has("phases")) ex.push("Phases($orderby=Order;$expand=Tasks($select=Id,Name,Type,Status,DueDate,IsOverdue,Responsible,Owners,DependsOn,IsCritical;$top=200))");
+    if (s.has("phases")) ex.push("Phases($orderby=Order;$expand=Tasks($select=Id,Name,Type,Status,DueDate,IsOverdue,Responsible,Owners,DependsOn,IsCritical,Order;$orderby=Order;$top=200))");
     if (s.has("clients")) ex.push("Clients($select=Id,Name)");
     if (s.has("risks")) ex.push("Risks");
     if (s.has("delays")) ex.push("DelayLogs($top=15)");
@@ -540,7 +540,7 @@ function buildServer(user: AuthUser, root: string): McpServer {
     projects.ProjectCreate.shape,
     W,
     async (ctx, a) => (await projects.createProject(ctx, strip(a))).id,
-    (ctx, id) => readOne(ctx, getSet("Projects"), String(id), parseOptions((k) => (k === "$expand" ? "Clients($select=Name),Phases($orderby=Order;$expand=Tasks($select=Id,Name,Type,DueDate,PlannedStart,DependsOn,Responsible))" : undefined))),
+    (ctx, id) => readOne(ctx, getSet("Projects"), String(id), parseOptions((k) => (k === "$expand" ? "Clients($select=Name),Phases($orderby=Order;$expand=Tasks($select=Id,Name,Type,DueDate,PlannedStart,DependsOn,Responsible,Order;$orderby=Order))" : undefined))),
   );
   writeTool("update_project", "Atualizar projeto", "Altera campos do projeto (status, líder, overview, links...)." + PERSON_NOTE, { id: guid, ...projects.ProjectPatch.shape }, W, (ctx, a) => projects.updateProject(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("Projects")(ctx, a.id));
   writeTool("archive_project", "Arquivar/desarquivar projeto", "archived=true arquiva.", { id: guid, archived: z.boolean() }, WD, (ctx, a) => projects.setProjectArchived(ctx, a.id, a.archived), (ctx, _o, a) => readBack("Projects")(ctx, a.id));
@@ -558,7 +558,15 @@ function buildServer(user: AuthUser, root: string): McpServer {
     (ctx, a) => tasks.createTask(ctx, strip(a)),
     readBack("Tasks"),
   );
-  writeTool("update_task", "Atualizar tarefa", "Altera tarefa (nome, responsáveis, etapa, datas com cascata, dependências...)." + PERSON_NOTE, { id: guid, ...tasks.TaskPatch.shape }, W, (ctx, a) => tasks.updateTask(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("Tasks")(ctx, a.id));
+  writeTool("update_task", "Atualizar tarefa", "Altera tarefa (nome, responsáveis, etapa, datas com cascata, dependências, posição na fase com Order...)." + PERSON_NOTE, { id: guid, ...tasks.TaskPatch.shape }, W, (ctx, a) => tasks.updateTask(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("Tasks")(ctx, a.id));
+  writeTool(
+    "reorder_tasks",
+    "Reordenar tarefas da fase",
+    "Muda a ordem de exibição das tarefas dentro de uma fase (PhaseId) ou de um incidente (IncidentId). TaskIds na ordem desejada: com todas as tarefas da fase define a ordem completa; com só algumas, elas trocam de lugar entre si nas posições que já ocupam. Para mover uma só tarefa, use update_task com Order (0 = primeira). A ordem atual vem de Tasks com $orderby=Order.",
+    tasks.ReorderTasksInput.shape,
+    W,
+    (ctx, a) => tasks.reorderTasks(ctx, strip(a)),
+  );
   writeTool("set_task_status", "Mudar etapa da tarefa", "Muda a etapa (Pending, Todo, InProgress, Validation, Done, Blocked).", { id: guid, ...tasks.SetStatusInput.shape }, WD, (ctx, a) => tasks.setTaskStatus(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("Tasks")(ctx, a.id));
   writeTool(
     "change_task_dates",

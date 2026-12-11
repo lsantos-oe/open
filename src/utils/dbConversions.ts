@@ -12,6 +12,7 @@ import type {
   MeetingLog, MeetingItem, HistoryEntry, HistoryEventType, DiaryComment,
   Client, ClientContact, ClientCsAssignment, ClientStatus,
   Incident, IncidentStatus, Probability, Impact,
+  PhaseStatusInfo, PhaseHealth, PhaseSituation, PhaseSide, ReportModel,
 } from '@/types'
 
 import type {
@@ -20,7 +21,7 @@ import type {
   DbCommentJson, DbProjectFull, DbProjectFlat, DbOpenPoint,
   DbMeetingLog, DbHistory, DbDiaryComment,
   DbClient, DbClientContact, DbContactClientLink, DbClientCsAssignment,
-  DbIncident, DbIncidentClient, DbIncidentProject, DbIncidentStakeholder,
+  DbIncident, DbIncidentClient, DbIncidentProject, DbIncidentStakeholder, DbReportModel,
 } from '@/types/database'
 
 // ─── DB → Store ───────────────────────────────────────────────────────────────
@@ -172,6 +173,34 @@ export function dbPhaseToStore(row: DbPhase, entries: DbEntry[], comments: DbCom
     order: row.order ?? 0,
     entries: phaseEntries,
     isUnassigned: row.is_unassigned ?? false,
+    ...phaseStatusFromDb(row),
+  }
+}
+
+/** Colunas de status da fase → statusInfo (só existe se alguma coluna estiver preenchida). */
+function phaseStatusFromDb(row: DbPhase): { statusInfo?: PhaseStatusInfo } {
+  const info: PhaseStatusInfo = {
+    health: (row.health as PhaseHealth | null) ?? undefined,
+    situation: (row.situation as PhaseSituation | null) ?? undefined,
+    summary: row.status_summary ?? undefined,
+    nextStep: row.next_step ?? undefined,
+    withWhom: row.with_whom?.length ? (row.with_whom as PhaseSide[]) : undefined,
+    updatedAt: row.status_updated_at ?? undefined,
+    updatedBy: row.status_updated_by ?? undefined,
+  }
+  return Object.values(info).some((v) => v !== undefined) ? { statusInfo: info } : {}
+}
+
+/** statusInfo → colunas (null quando vazio, para limpar). */
+export function phaseStatusToDb(info: PhaseStatusInfo | undefined) {
+  return {
+    health: info?.health ?? null,
+    situation: info?.situation ?? null,
+    status_summary: info?.summary?.trim() || null,
+    next_step: info?.nextStep?.trim() || null,
+    with_whom: info?.withWhom?.length ? info.withWhom : null,
+    status_updated_at: info?.updatedAt ?? null,
+    status_updated_by: info?.updatedBy ?? null,
   }
 }
 
@@ -201,6 +230,10 @@ function appOrigin(): string {
   return (globalThis as { __APP_ORIGIN__?: string }).__APP_ORIGIN__ ?? ''
 }
 
+export function dbReportModelToStore(row: DbReportModel): ReportModel {
+  return { id: row.id, name: row.name, config: row.config ?? {}, createdAt: row.created_at, updatedAt: row.updated_at, createdBy: row.created_by ?? undefined }
+}
+
 function dbReportLinkToStore(row: DbReportLink): ReportLink {
   const fileId = row.storage_path.split('/').pop()?.replace(/\.html$/i, '')
   const url = row.project_id && fileId
@@ -212,6 +245,7 @@ function dbReportLinkToStore(row: DbReportLink): ReportLink {
     label: row.label,
     generatedAt: row.generated_at ?? new Date().toISOString(),
     createdBy: row.created_by ?? undefined,
+    comment: row.comment ?? undefined,
     url,
   }
 }
@@ -346,6 +380,7 @@ export function dbProjectToStore(data: DbProjectFull): Project {
     phases: sortedPhases.map(ph => dbPhaseToStore(ph, entries, comments)),
     risks: risks.map(dbRiskToStore),
     reportLinks: (report_links ?? []).map(dbReportLinkToStore),
+    reportModels: (data.report_models ?? []).map(dbReportModelToStore),
     delayLog: delay_log.map(dbDelayLogToStore),
     openPoints: open_points.map(op => dbOpenPointToStore(op, diary_comments)),
     meetings: meeting_logs.map(m => dbMeetingLogToStore(m, diary_comments)),
@@ -484,6 +519,7 @@ function storePhaseToDb(phase: Phase, projectId: string): DbPhase {
     order: phase.order,
     created_at: new Date().toISOString(),
     is_unassigned: phase.isUnassigned ?? false,
+    ...phaseStatusToDb(phase.statusInfo),
   }
 }
 
@@ -495,6 +531,7 @@ function storeReportLinkToDb(link: ReportLink, projectId: string, userId: string
     label: link.label,
     generated_at: link.generatedAt,
     created_by: userId,
+    comment: link.comment ?? null,
   }
 }
 

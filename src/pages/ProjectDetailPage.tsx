@@ -639,7 +639,7 @@ export default function ProjectDetailPage() {
 
       {showReportModal && (
         <ReportConfigModal
-          projectId={project.id}
+          project={project}
           onGenerate={(config) => { setShowReportModal(false); handleGenerateReport(config) }}
           onGenerateLink={(config) => { setShowReportModal(false); setLinkReportConfig(config) }}
           onClose={() => setShowReportModal(false)}

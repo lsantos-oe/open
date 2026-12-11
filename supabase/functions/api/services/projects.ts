@@ -90,7 +90,15 @@ export const ProjectPatch = z.object({
 }).strict();
 
 export const PhaseCreate = z.object({ ProjectId: Guid, Name: Text(200), Order: z.number().int().min(0).optional() }).strict();
-export const PhasePatch = z.object({ Name: Text(200).optional(), Order: z.number().int().min(0).optional() }).strict();
+export const PhasePatch = z.object({
+  Name: Text(200).optional(),
+  Order: z.number().int().min(0).optional(),
+  Health: zEnum(Enums.PhaseHealth).nullable().optional().describe("Saúde da frente: Green, Yellow ou Red (null limpa)."),
+  Situation: zEnum(Enums.PhaseSituation).nullable().optional().describe("InProduction, InDevelopment, InValidation, WaitingClient, WaitingThirdParty ou OutOfScope (null limpa)."),
+  StatusSummary: z.string().trim().max(160).nullable().optional().describe("Resumo do estado da frente em uma linha."),
+  NextStep: z.string().trim().max(300).nullable().optional().describe("Próximo passo da frente (a condição, se houver, vai escrita aqui)."),
+  WithWhom: z.array(zEnum(Enums.PhaseSide)).max(3).nullable().optional().describe("Com quem está, em ordem: Ploomes, Client, ThirdParty (lista vazia ou null limpa)."),
+}).strict();
 export const ClientRef = z.object({ ClientId: Guid }).strict();
 
 async function loadProject(ctx: Ctx, id: string): Promise<Row> {
@@ -409,6 +417,20 @@ export async function updatePhase(ctx: Ctx, id: string, body: unknown, ifMatch?:
   const set: Row = {};
   if (d.Name !== undefined) set.name = d.Name;
   if (d.Order !== undefined) set.order = d.Order;
+  const statusTouched = d.Health !== undefined || d.Situation !== undefined || d.StatusSummary !== undefined ||
+    d.NextStep !== undefined || d.WithWhom !== undefined;
+  if (d.Health !== undefined) set.health = d.Health;
+  if (d.Situation !== undefined) set.situation = d.Situation;
+  if (d.StatusSummary !== undefined) set.status_summary = d.StatusSummary?.trim() || null;
+  if (d.NextStep !== undefined) set.next_step = d.NextStep?.trim() || null;
+  if (d.WithWhom !== undefined) {
+    if (new Set(d.WithWhom ?? []).size !== (d.WithWhom ?? []).length) throw validation("WithWhom repete um lado.", "WithWhom");
+    set.with_whom = (d.WithWhom ?? []).length ? ctx.tx.array(d.WithWhom as string[], 25) : null; // text[]
+  }
+  if (statusTouched) {
+    set.status_updated_at = new Date().toISOString();
+    set.status_updated_by = ctx.user.id;
+  }
   if (!Object.keys(set).length) return;
   await ctx.tx`update phases set ${ctx.tx(set)} where id = ${id}`;
   if (d.Name && d.Name !== ph.name) {
