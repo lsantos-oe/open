@@ -227,6 +227,8 @@ export interface FileAttachment {
 
 export type OpenPointStatus = 'open' | 'resolved'
 export type OpenPointPriority = 'low' | 'medium' | 'high'
+/** Tipo do ponto: o que ele representa para o andamento. */
+export type OpenPointKind = 'blocker' | 'decision' | 'info'
 
 export interface OpenPoint {
   id: string
@@ -240,6 +242,11 @@ export interface OpenPoint {
   resolvedBy?: string
   resolution?: string
   linkedEntryId?: string
+  /** Frente (fase) a que o ponto pertence. */
+  linkedPhaseId?: string
+  /** Organização que precisa agir (a pessoa está em `responsible`). */
+  side?: PhaseSide
+  kind?: OpenPointKind
   comments: DiaryComment[]
   attachments: FileAttachment[]
   createdAt: string

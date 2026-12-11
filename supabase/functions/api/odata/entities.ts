@@ -868,7 +868,14 @@ const OpenPoints: EntitySet = {
       computed: true,
     }),
     p("LinkedTaskId", "Edm.Guid", "linked_entry_id"),
-    p("LinkedPhaseId", "Edm.Guid", "linked_phase_id"),
+    p("LinkedPhaseId", "Edm.Guid", "linked_phase_id", { description: "Frente (fase) do projeto a que o ponto pertence." }),
+    p("Side", "Edm.String", "side", { enum: Enums.PhaseSide, description: "Organização que precisa agir: Ploomes, Client ou ThirdParty (a pessoa fica em Owner)." }),
+    p("Kind", "Edm.String", "kind", { enum: Enums.OpenPointKind, description: "Tipo: Blocker (bloqueio), Decision (decisão) ou Info (informativo)." }),
+    p("DaysOpen", "Edm.Int32", (a) =>
+      `(case when coalesce(${a}.status, 'open') = 'open' then ${TODAY_SQL} - (${a}.created_at at time zone 'America/Sao_Paulo')::date else null end)`, {
+      computed: true,
+      description: "Dias em aberto (só enquanto aberto; fuso de São Paulo).",
+    }),
     p("ResolutionNote", "Edm.String", "resolution_note"),
     p("ResolvedAt", "Edm.DateTimeOffset", "resolved_at"),
     p("ResolvedBy", "Edm.Guid", "resolved_by"),

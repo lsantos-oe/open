@@ -1,7 +1,7 @@
 // Leituras analíticas para agentes: status report (markdown) e carga por pessoa.
 import type { Ctx } from "../lib/context.ts";
 import { uiLink } from "../lib/context.ts";
-import { notFound } from "../lib/errors.ts";
+import { notFound, validation } from "../lib/errors.ts";
 import { getSet } from "../odata/entities.ts";
 import { readCollection, readOne } from "../odata/read.ts";
 
@@ -30,9 +30,48 @@ const SITUATION_PT: Record<string, string> = {
   WaitingThirdParty: "Aguardando terceiro",
   OutOfScope: "Fora de escopo",
 };
+const KIND_PT: Record<string, string> = { Blocker: "Bloqueio", Decision: "Decisão", Info: "Informativo" };
 const SIDE_PT: Record<string, string> = { Ploomes: "Ploomes", Client: "Cliente", ThirdParty: "Terceiro" };
 
-export async function statusReport(ctx: Ctx, projectId: string): Promise<string> {
+export const REPORT_SECTIONS = ["statusByFront", "phases", "openPoints", "risks", "delays"] as const;
+export type ReportSection = typeof REPORT_SECTIONS[number];
+
+export interface StatusReportOpts {
+  /** Nome de um modelo salvo do projeto (os mesmos da tela de status report): usa as seções e as frentes dele. */
+  model?: string;
+  /** Seções a incluir; sem isso: as do modelo, ou todas. */
+  sections?: ReportSection[];
+  /** Comentário do período, em Markdown (vem logo após o cabeçalho). */
+  comment?: string;
+  /** Só estas frentes (fases) nas seções por frente; sem isso: as do modelo, ou todas. */
+  phaseIds?: string[];
+}
+
+/** Seções do modelo da tela → seções do relatório em Markdown. */
+function modelSections(cfg: Record<string, any>): ReportSection[] {
+  const on = (k: string) => cfg?.sections?.[k] === true;
+  const out: ReportSection[] = [];
+  if (on("phaseStatus")) out.push("statusByFront");
+  if (on("milestones") || on("plan")) out.push("phases");
+  if (on("openPoints")) out.push("openPoints");
+  if (on("risks")) out.push("risks");
+  if (on("delayLog")) out.push("delays");
+  return out;
+}
+
+export async function statusReport(ctx: Ctx, projectId: string, opts: StatusReportOpts = {}): Promise<string> {
+  let sections: ReportSection[] = [...REPORT_SECTIONS];
+  let phaseIds = opts.phaseIds;
+  if (opts.model) {
+    const rows = await ctx.tx<{ name: string; config: Record<string, any> }[]>`
+      select name, config from report_models where project_id = ${projectId} order by name`;
+    const m = rows.find((r) => r.name.trim().toLowerCase() === opts.model!.trim().toLowerCase());
+    if (!m) throw validation(`Modelo não encontrado neste projeto. Disponíveis: ${rows.map((r) => r.name).join(", ") || "nenhum"}.`, "model");
+    sections = modelSections(m.config);
+    if (!phaseIds && Array.isArray(m.config?.phaseIds)) phaseIds = m.config.phaseIds;
+  }
+  if (opts.sections) sections = opts.sections;
+  const has = (k: ReportSection) => sections.includes(k);
   const p = await readOne(ctx, getSet("Projects"), projectId, {
     expand: [
       { nav: "Clients", select: ["Name"] },
@@ -43,7 +82,7 @@ export async function statusReport(ctx: Ctx, projectId: string): Promise<string>
       },
       { nav: "Risks", select: ["Description", "Probability", "Impact", "Score", "Status", "Owner"], top: 20 },
       { nav: "DelayLogs", select: ["TaskName", "Days", "Responsibility", "Description", "CreatedAt"], top: 10 },
-      { nav: "OpenPoints", select: ["Title", "Status", "Owner", "DueDate", "IsOverdue"], filter: undefined, top: 30 },
+      { nav: "OpenPoints", select: ["Title", "Status", "Owner", "DueDate", "IsOverdue", "Side", "Kind", "LinkedPhaseId", "DaysOpen"], filter: undefined, top: 30 },
     ],
   }) as Row;
   if (!p) throw notFound();
@@ -57,8 +96,10 @@ export async function statusReport(ctx: Ctx, projectId: string): Promise<string>
   lines.push(`**Tarefas atrasadas:** ${p.OverdueCount ?? 0}  `);
   lines.push(`[Abrir no Open](${uiLink.project(projectId)})`);
   lines.push("");
-  const withStatus = (p.Phases ?? []).filter((ph: Row) =>
-    !ph.IsUnassigned && (ph.Health || ph.Situation || ph.StatusSummary || ph.NextStep || (ph.WithWhom ?? []).length));
+  if (opts.comment?.trim()) lines.push("## Comentário do período", opts.comment.trim(), "");
+  const inFront = (ph: Row) => !phaseIds || phaseIds.includes(ph.Id);
+  const withStatus = !has("statusByFront") ? [] : (p.Phases ?? []).filter((ph: Row) =>
+    inFront(ph) && !ph.IsUnassigned && (ph.Health || ph.Situation || ph.StatusSummary || ph.NextStep || (ph.WithWhom ?? []).length));
   if (withStatus.length) {
     lines.push("## Status por frente");
     lines.push("| Frente | Saúde | Situação | Resumo | Próximo passo | Com quem está |");
@@ -68,9 +109,9 @@ export async function statusReport(ctx: Ctx, projectId: string): Promise<string>
     }
     lines.push("");
   }
-  lines.push("## Fases");
-  for (const ph of p.Phases ?? []) {
-    if (ph.IsUnassigned) continue;
+  if (has("phases")) lines.push("## Fases");
+  for (const ph of has("phases") ? p.Phases ?? [] : []) {
+    if (ph.IsUnassigned || !inFront(ph)) continue;
     const tasks = (ph.Tasks ?? []).filter((t: Row) => !t.HiddenFromPlan);
     const done = tasks.filter((t: Row) => t.Status === "Done").length;
     lines.push(`### ${ph.Name} (${done}/${tasks.length})`);
@@ -81,17 +122,22 @@ export async function statusReport(ctx: Ctx, projectId: string): Promise<string>
       lines.push(`| ${cell(t.Name)}${t.Type === "Milestone" ? " ◆" : ""} | ${cell(t.Responsible)} | ${cell(t.DueDate)}${t.IsOverdue ? " ⚠️" : ""} | ${STATUS_PT[t.Status] ?? t.Status} |`);
     }
   }
-  const risks = (p.Risks ?? []).filter((r: Row) => (r.Status ?? "open") !== "closed");
+  const risks = !has("risks") ? [] : (p.Risks ?? []).filter((r: Row) => (r.Status ?? "open") !== "closed");
   if (risks.length) {
     lines.push("", "## Riscos", "| Risco | P × I | Responsável |", "|---|---|---|");
     for (const r of risks) lines.push(`| ${cell(r.Description)} | ${r.Probability ?? "—"} × ${r.Impact ?? "—"} (${r.Score ?? "—"}) | ${cell(r.Owner)} |`);
   }
-  const ops = (p.OpenPoints ?? []).filter((o: Row) => o.Status === "Open");
+  const ops = !has("openPoints") ? [] : (p.OpenPoints ?? []).filter((o: Row) =>
+    o.Status === "Open" && (!phaseIds || !o.LinkedPhaseId || phaseIds.includes(o.LinkedPhaseId)));
   if (ops.length) {
     lines.push("", "## Pontos em aberto");
-    for (const o of ops) lines.push(`- ${o.Title}${o.Owner ? ` — ${o.Owner}` : ""}${o.DueDate ? ` (até ${o.DueDate}${o.IsOverdue ? " ⚠️" : ""})` : ""}`);
+    const frontName = new Map((p.Phases ?? []).map((ph: Row) => [ph.Id, ph.Name]));
+    for (const o of ops) {
+      const tags = [KIND_PT[o.Kind], o.Side ? `lado: ${SIDE_PT[o.Side] ?? o.Side}` : "", frontName.get(o.LinkedPhaseId), o.DaysOpen != null ? `${o.DaysOpen}d em aberto` : ""].filter(Boolean);
+      lines.push(`- ${o.Title}${o.Owner ? ` — ${o.Owner}` : ""}${o.DueDate ? ` (até ${o.DueDate}${o.IsOverdue ? " ⚠️" : ""})` : ""}${tags.length ? ` [${tags.join(" · ")}]` : ""}`);
+    }
   }
-  if ((p.DelayLogs ?? []).length) {
+  if (has("delays") && (p.DelayLogs ?? []).length) {
     lines.push("", "## Atrasos registrados");
     for (const d of p.DelayLogs) lines.push(`- ${d.TaskName}: ${d.Days > 0 ? "+" : ""}${d.Days}d (${d.Responsibility}) — ${d.Description ?? ""}`);
   }

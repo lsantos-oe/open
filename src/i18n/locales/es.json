@@ -662,7 +662,12 @@
     "cfgPeriod30": "Últimos 30 días",
     "cfgPeriodAll": "Todo el historial",
     "cfgNotesMeetings": "Incluir actas de reunión",
-    "cfgPublicWarn": "El link abre para quien tenga la dirección. Revisa lo que está marcado, sobre todo puntos abiertos, notas y actas."
+    "cfgPublicWarn": "El link abre para quien tenga la dirección. Revisa lo que está marcado, sobre todo puntos abiertos, notas y actas.",
+    "colSide": "Lado",
+    "colKind": "Tipo",
+    "kind_blocker": "Bloqueo",
+    "kind_decision": "Decisión",
+    "kind_info": "Informativo"
   },
   "retro": {
     "title": "Retros",
@@ -1042,7 +1047,13 @@
     "evMemberAdded": "Miembro agregado",
     "evMeetingHeld": "Reunión registrada",
     "evOpenPointResolved": "Open Point resuelto",
-    "evNote": "Nota"
+    "evNote": "Nota",
+    "opPhase": "Frente",
+    "opSide": "Lado",
+    "opKind": "Tipo",
+    "kind_blocker": "Bloqueo",
+    "kind_decision": "Decisión",
+    "kind_info": "Informativo"
   },
   "phaseStatus": {
     "title": "Estado de los frentes",

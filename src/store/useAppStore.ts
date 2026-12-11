@@ -3038,6 +3038,9 @@ export const useAppStore = create<AppStore>()(
             owner: newOp.responsible ?? null,
             due_date: newOp.dueDate ?? null,
             linked_entry_id: newOp.linkedEntryId ?? null,
+            linked_phase_id: newOp.linkedPhaseId ?? null,
+            side: newOp.side ?? null,
+            kind: newOp.kind ?? null,
             created_by: authUser?.id ?? null,
             created_by_name: authUser?.user_metadata?.full_name ?? authUser?.email ?? null,
             created_by_avatar: authUser?.user_metadata?.avatar_url ?? null,
@@ -3066,6 +3069,9 @@ export const useAppStore = create<AppStore>()(
           if (patch.responsible !== undefined) fields.owner = patch.responsible
           if (patch.dueDate !== undefined) fields.due_date = patch.dueDate
           if (patch.linkedEntryId !== undefined) fields.linked_entry_id = patch.linkedEntryId
+          if ('linkedPhaseId' in patch) fields.linked_phase_id = patch.linkedPhaseId ?? null
+          if ('side' in patch) fields.side = patch.side ?? null
+          if ('kind' in patch) fields.kind = patch.kind ?? null
           if (Object.keys(fields).length === 0) return
           if (descriptionChanged) await resetCollabDoc('openpoint.description', opId)
           const { error } = await supabase.from('open_points').update(fields).eq('id', opId)

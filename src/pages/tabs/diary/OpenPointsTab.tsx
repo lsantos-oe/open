@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import { ViewToggle } from '@/components/ui/ViewToggle'
 import { useTranslation } from 'react-i18next'
 import { useAppStore, DiaryScope } from '@/store/useAppStore'
-import { OpenPoint, OpenPointStatus, OpenPointPriority, Phase, EntryOwner, TeamMember } from '@/types'
+import { OpenPoint, OpenPointStatus, OpenPointPriority, OpenPointKind, PhaseSide, Phase, EntryOwner, TeamMember } from '@/types'
 import { contactsForClients } from '@/utils/contacts'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
@@ -42,10 +42,13 @@ interface OpForm {
   responsible: string
   dueDate: string
   linkedEntryId: string
+  linkedPhaseId: string
+  side: '' | PhaseSide
+  kind: '' | OpenPointKind
 }
 
 function emptyForm(): OpForm {
-  return { title: '', description: '', priority: 'medium', responsible: '', dueDate: '', linkedEntryId: '' }
+  return { title: '', description: '', priority: 'medium', responsible: '', dueDate: '', linkedEntryId: '', linkedPhaseId: '', side: '', kind: '' }
 }
 
 function responsibleToOwners(name: string): EntryOwner[] {
@@ -58,11 +61,12 @@ interface OpFormFieldsProps {
   form: OpForm
   set: <K extends keyof OpForm>(k: K, v: OpForm[K]) => void
   allEntries: { id: string; name: string }[]
+  phases: { id: string; name: string }[]
   teamMembers: TeamMember[]
   contacts: ReturnType<typeof contactsForClients>
 }
 
-function OpFormFields({ mode, form, set, allEntries, teamMembers, contacts }: OpFormFieldsProps) {
+function OpFormFields({ mode, form, set, allEntries, phases, teamMembers, contacts }: OpFormFieldsProps) {
   const { t } = useTranslation()
   return (
     <div className="space-y-4">
@@ -100,6 +104,26 @@ function OpFormFields({ mode, form, set, allEntries, teamMembers, contacts }: Op
           <Select value={form.linkedEntryId} onChange={(e) => set('linkedEntryId', e.target.value)}>
             <option value="">—</option>
             {allEntries.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </Select>
+        </Field>
+        {phases.length > 0 && (
+          <Field label={t('diary.opPhase')}>
+            <Select value={form.linkedPhaseId} onChange={(e) => set('linkedPhaseId', e.target.value)}>
+              <option value="">—</option>
+              {phases.map((ph) => <option key={ph.id} value={ph.id}>{ph.name}</option>)}
+            </Select>
+          </Field>
+        )}
+        <Field label={t('diary.opSide')}>
+          <Select value={form.side} onChange={(e) => set('side', e.target.value as OpForm['side'])}>
+            <option value="">—</option>
+            {(['ploomes', 'client', 'third_party'] as const).map((sd) => <option key={sd} value={sd}>{t(`report.side_${sd}`)}</option>)}
+          </Select>
+        </Field>
+        <Field label={t('diary.opKind')}>
+          <Select value={form.kind} onChange={(e) => set('kind', e.target.value as OpForm['kind'])}>
+            <option value="">—</option>
+            {(['blocker', 'decision', 'info'] as const).map((k) => <option key={k} value={k}>{t(`diary.kind_${k}`)}</option>)}
           </Select>
         </Field>
       </div>
@@ -147,6 +171,8 @@ export default function OpenPointsTab({ scope, openPoints, phases }: Props) {
     return result
   }, [phases])
 
+  const phaseOptions = useMemo(() => phases.filter((ph) => !ph.isUnassigned).map((ph) => ({ id: ph.id, name: ph.name })), [phases])
+
   const filtered = useMemo(() => {
     if (filter === 'all') return openPoints
     return openPoints.filter((op) => op.status === filter)
@@ -165,6 +191,9 @@ export default function OpenPointsTab({ scope, openPoints, phases }: Props) {
       responsible: op.responsible ?? '',
       dueDate: op.dueDate ?? '',
       linkedEntryId: op.linkedEntryId ?? '',
+      linkedPhaseId: op.linkedPhaseId ?? '',
+      side: op.side ?? '',
+      kind: op.kind ?? '',
     })
     setEditOp(op)
   }
@@ -178,6 +207,9 @@ export default function OpenPointsTab({ scope, openPoints, phases }: Props) {
       responsible: form.responsible || undefined,
       dueDate: form.dueDate || undefined,
       linkedEntryId: form.linkedEntryId || undefined,
+      linkedPhaseId: form.linkedPhaseId || undefined,
+      side: form.side || undefined,
+      kind: form.kind || undefined,
       status: 'open',
     })
     setShowAdd(false)
@@ -191,6 +223,9 @@ export default function OpenPointsTab({ scope, openPoints, phases }: Props) {
       responsible: form.responsible || undefined,
       dueDate: form.dueDate || undefined,
       linkedEntryId: form.linkedEntryId || undefined,
+      linkedPhaseId: form.linkedPhaseId || undefined,
+      side: form.side || undefined,
+      kind: form.kind || undefined,
     })
     setEditOp(null)
   }
@@ -260,6 +295,15 @@ export default function OpenPointsTab({ scope, openPoints, phases }: Props) {
                     <span className="font-medium" style={{ color: 'var(--text-primary)' }}>{op.title}</span>
                     {op.description && (
                       <p className="text-xs mt-0.5 truncate max-w-xs" style={{ color: 'var(--text-tertiary)' }}>{markdownToPlainText(op.description)}</p>
+                    )}
+                    {(op.kind || op.side || op.linkedPhaseId) && (
+                      <p className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-tertiary)' }}>
+                        {[
+                          op.kind && t(`diary.kind_${op.kind}`),
+                          op.side && `${t('diary.opSide')}: ${t(`report.side_${op.side}`)}`,
+                          op.linkedPhaseId && phases.find((ph) => ph.id === op.linkedPhaseId)?.name,
+                        ].filter(Boolean).join(' · ')}
+                      </p>
                     )}
                   </td>
                   <td className="px-3 py-2.5">
@@ -334,7 +378,7 @@ export default function OpenPointsTab({ scope, openPoints, phases }: Props) {
           </>
         }
       >
-        <OpFormFields mode="create" form={form} set={set} allEntries={allEntries} teamMembers={directoryAsTeam} contacts={scopeContacts} />
+        <OpFormFields mode="create" form={form} set={set} allEntries={allEntries} phases={phaseOptions} teamMembers={directoryAsTeam} contacts={scopeContacts} />
       </Modal>
 
       {/* Edit Modal */}
@@ -350,7 +394,7 @@ export default function OpenPointsTab({ scope, openPoints, phases }: Props) {
           </>
         }
       >
-        <OpFormFields mode="edit" form={form} set={set} allEntries={allEntries} teamMembers={directoryAsTeam} contacts={scopeContacts} />
+        <OpFormFields mode="edit" form={form} set={set} allEntries={allEntries} phases={phaseOptions} teamMembers={directoryAsTeam} contacts={scopeContacts} />
       </Modal>
 
       {/* Resolve Modal */}

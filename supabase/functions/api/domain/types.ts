@@ -1,4 +1,4 @@
-// GERADO por tools/sync-domain.ts — NÃO EDITAR. Origem: src/types/index.ts (sha256 e64fbd8a8b53143926c0330d023bb7dd703e0742fa103c18e8a692d60cd14618)
+// GERADO por tools/sync-domain.ts — NÃO EDITAR. Origem: src/types/index.ts (sha256 9ae32f2ed509d304be841d9b0892a9eb4a3a75aa7aa562ff233fac134b4a5c65)
 export type EntryType = 'task' | 'milestone' | 'meeting'
 export type RiskFlag = 'none' | 'warning' | 'critical'
 export type EntryStatus = 'pending' | 'todo' | 'in_progress' | 'validation' | 'done' | 'blocked' | 'overdue'
@@ -228,6 +228,8 @@ export interface FileAttachment {
 
 export type OpenPointStatus = 'open' | 'resolved'
 export type OpenPointPriority = 'low' | 'medium' | 'high'
+/** Tipo do ponto: o que ele representa para o andamento. */
+export type OpenPointKind = 'blocker' | 'decision' | 'info'
 
 export interface OpenPoint {
   id: string
@@ -241,6 +243,11 @@ export interface OpenPoint {
   resolvedBy?: string
   resolution?: string
   linkedEntryId?: string
+  /** Frente (fase) a que o ponto pertence. */
+  linkedPhaseId?: string
+  /** Organização que precisa agir (a pessoa está em `responsible`). */
+  side?: PhaseSide
+  kind?: OpenPointKind
   comments: DiaryComment[]
   attachments: FileAttachment[]
   createdAt: string

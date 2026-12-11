@@ -14,7 +14,7 @@ Deno.test({ name: "[tarefa] datas reais na criação", sanitizeResources: false,
       add column depends_on jsonb, add column duration_days int, add column duration_hours numeric, add column risk_flag text, add column status_override boolean,
       add column actual_start date, add column is_critical boolean, add column created_by uuid, add column updated_by uuid, add column last_activity_at timestamptz;
     create table open_points (id uuid primary key default gen_random_uuid(), project_id uuid, incident_id uuid, title text, description text not null, status text default 'open',
-      priority text default 'medium', owner text, owner_user_id uuid, due_date date, linked_entry_id uuid, created_by uuid, created_by_name text, created_by_avatar text, created_at timestamptz default now());
+      priority text default 'medium', owner text, owner_user_id uuid, due_date date, linked_entry_id uuid, linked_phase_id uuid, side text, kind text, created_by uuid, created_by_name text, created_by_avatar text, created_at timestamptz default now());
   `);
   const [{ id: inc }] = await h.q(`insert into incidents (title) values ('Incidente de teste') returning id`);
   const create = (body: any) => h.run((c) => tasks.createTask(c, { Name: "Tarefa", IncidentId: inc, Owners: [{ Name: "Bruno Teste" }], ...body }));

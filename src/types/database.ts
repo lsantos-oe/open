@@ -297,6 +297,8 @@ export interface DbOpenPoint {
   due_date: string | null
   linked_entry_id: string | null
   linked_phase_id: string | null
+  side: string | null
+  kind: string | null
   resolution_note: string | null
   resolved_at: string | null
   resolved_by: string | null

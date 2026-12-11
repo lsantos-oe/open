@@ -26,7 +26,7 @@ import * as diary from "../services/diary.ts";
 import * as intake from "../services/intake.ts";
 import { searchAll } from "../services/search.ts";
 import * as closeout from "../services/closeout.ts";
-import { statusReport, workload } from "../services/insights.ts";
+import { REPORT_SECTIONS, statusReport, workload } from "../services/insights.ts";
 import { INSTRUCTIONS, intakeGuide, modelGuide } from "./guides.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -458,10 +458,17 @@ function buildServer(user: AuthUser, root: string): McpServer {
 
   tool("generate_status_report", {
     title: "Status report do projeto",
-    description: "Gera o status report do projeto em Markdown (fases, entregas, atrasos, riscos, pontos em aberto).",
-    inputSchema: { projectId: guid },
+    description:
+      "Gera o status report do projeto em Markdown (status por frente, fases, atrasos, riscos, pontos em aberto). Sem parâmetros traz tudo. Para o que vai ao cliente, use model (nome de um modelo salvo do projeto na tela de status report: aplica as seções e as frentes dele) ou sections; comment acrescenta o comentário do período.",
+    inputSchema: {
+      projectId: guid,
+      model: z.string().max(80).optional().describe("Nome de um modelo salvo do projeto (usa as seções e as frentes dele)."),
+      sections: z.array(z.enum(REPORT_SECTIONS)).max(5).optional().describe("statusByFront, phases, openPoints, risks, delays. Tem prioridade sobre model."),
+      comment: z.string().max(20000).optional().describe("Comentário do período, em Markdown."),
+      phaseIds: z.array(guid).max(100).optional().describe("Só estas frentes (fases)."),
+    },
     annotations: R,
-  }, async (a) => ({ content: [{ type: "text" as const, text: await read((ctx) => statusReport(ctx, a.projectId)) }] }));
+  }, async (a) => ({ content: [{ type: "text" as const, text: await read((ctx) => statusReport(ctx, a.projectId, { model: a.model, sections: a.sections, comment: a.comment, phaseIds: a.phaseIds })) }] }));
 
   tool("list_templates", {
     title: "Templates de projeto",
@@ -713,8 +720,8 @@ function buildServer(user: AuthUser, root: string): McpServer {
     (ctx, a) => closeout.completeOpenTasks(ctx, a.kind, a.id, { TaskIds: a.TaskIds }),
   );
 
-  writeTool("create_open_point", "Criar ponto em aberto", "Ponto do diário de projeto ou incidente.", diary.OpenPointCreate.shape, W, (ctx, a) => diary.createOpenPoint(ctx, strip(a)), readBack("OpenPoints"));
-  writeTool("update_open_point", "Atualizar ponto em aberto", "Edita título, descrição, prioridade, responsável, prazo e tarefa vinculada, mantendo comentários e histórico (não resolva e recrie).", { id: guid, ...diary.OpenPointPatch.shape }, W, (ctx, a) => diary.updateOpenPoint(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("OpenPoints")(ctx, a.id));
+  writeTool("create_open_point", "Criar ponto em aberto", "Ponto do diário de projeto ou incidente. Para o status report, informe LinkedPhaseId (frente), Side (Ploomes/Client/ThirdParty: quem precisa agir; a pessoa vai em Owner) e Kind (Blocker/Decision/Info).", diary.OpenPointCreate.shape, W, (ctx, a) => diary.createOpenPoint(ctx, strip(a)), readBack("OpenPoints"));
+  writeTool("update_open_point", "Atualizar ponto em aberto", "Edita título, descrição, prioridade, responsável, prazo, tarefa vinculada, frente (LinkedPhaseId), lado (Side: quem precisa agir) e tipo (Kind), mantendo comentários e histórico (não resolva e recrie).", { id: guid, ...diary.OpenPointPatch.shape }, W, (ctx, a) => diary.updateOpenPoint(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("OpenPoints")(ctx, a.id));
   writeTool("resolve_open_point", "Resolver ponto em aberto", "Marca como resolvido (vai para o histórico).", { id: guid, ResolutionNote: z.string().max(5000).optional() }, WD, (ctx, a) => diary.resolveOpenPoint(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("OpenPoints")(ctx, a.id));
   writeTool("create_meeting_log", "Registrar ata de reunião", "Ata com participantes e itens (ação/decisão/info).", diary.MeetingCreate.shape, W, (ctx, a) => diary.createMeeting(ctx, strip(a)), readBack("Meetings"));
   writeTool("add_note", "Nota no histórico", "Nota manual no histórico do projeto/incidente.", diary.NoteCreate.shape, W, (ctx, a) => diary.addNote(ctx, strip(a)));

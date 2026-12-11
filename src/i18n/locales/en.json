@@ -661,7 +661,12 @@
     "cfgPeriod30": "Last 30 days",
     "cfgPeriodAll": "All history",
     "cfgNotesMeetings": "Include meeting minutes",
-    "cfgPublicWarn": "Anyone with the link can open it. Check what is selected, especially open points, notes and minutes."
+    "cfgPublicWarn": "Anyone with the link can open it. Check what is selected, especially open points, notes and minutes.",
+    "colSide": "Side",
+    "colKind": "Type",
+    "kind_blocker": "Blocker",
+    "kind_decision": "Decision",
+    "kind_info": "Informational"
   },
   "retro": {
     "title": "Retros",
@@ -1041,7 +1046,13 @@
     "evMemberAdded": "Member added",
     "evMeetingHeld": "Meeting recorded",
     "evOpenPointResolved": "Open Point resolved",
-    "evNote": "Note"
+    "evNote": "Note",
+    "opPhase": "Workstream",
+    "opSide": "Side",
+    "opKind": "Type",
+    "kind_blocker": "Blocker",
+    "kind_decision": "Decision",
+    "kind_info": "Informational"
   },
   "phaseStatus": {
     "title": "Workstream status",

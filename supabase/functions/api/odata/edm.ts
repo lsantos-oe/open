@@ -151,6 +151,7 @@ export const Enums = {
     OutOfScope: "out_of_scope",
   }),
   PhaseSide: e("PhaseSide", { Ploomes: "ploomes", Client: "client", ThirdParty: "third_party" }),
+  OpenPointKind: e("OpenPointKind", { Blocker: "blocker", Decision: "decision", Info: "info" }),
   Language: e("Language", { Pt: "pt", En: "en", Es: "es" }),
   MeetingItemType: e("MeetingItemType", { Action: "action", Decision: "decision", Info: "info" }),
   DocKind: e("DocKind", { Link: "link", File: "file", Text: "text" }),

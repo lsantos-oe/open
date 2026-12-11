@@ -662,7 +662,12 @@
     "cfgPeriod30": "Últimos 30 dias",
     "cfgPeriodAll": "Todo o histórico",
     "cfgNotesMeetings": "Incluir atas de reunião",
-    "cfgPublicWarn": "O link abre para quem tiver o endereço. Confira o que está marcado, principalmente pontos em aberto, notas e atas."
+    "cfgPublicWarn": "O link abre para quem tiver o endereço. Confira o que está marcado, principalmente pontos em aberto, notas e atas.",
+    "colSide": "Lado",
+    "colKind": "Tipo",
+    "kind_blocker": "Bloqueio",
+    "kind_decision": "Decisão",
+    "kind_info": "Informativo"
   },
   "retro": {
     "title": "Retros",
@@ -1007,7 +1012,13 @@
     "evMemberAdded": "Membro adicionado",
     "evMeetingHeld": "Reunião registrada",
     "evOpenPointResolved": "Open Point resolvido",
-    "evNote": "Nota"
+    "evNote": "Nota",
+    "opPhase": "Frente",
+    "opSide": "Lado",
+    "opKind": "Tipo",
+    "kind_blocker": "Bloqueio",
+    "kind_decision": "Decisão",
+    "kind_info": "Informativo"
   },
   "tpl": {
     "nc": {

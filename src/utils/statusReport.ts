@@ -1138,9 +1138,16 @@ const PRIORITY_PILL: Record<string, string> = { high: 'pill-late', medium: 'pill
 function buildOpenPointsSection(project: Project, settings: AppSettings, config: ReportConfig): string {
   const today = todayISO()
   const cutoff = addDaysISO(today, -30)
+  const frontIds = config.phaseIds
   const points = (project.openPoints ?? []).filter((op) =>
-    op.status === 'open' || (config.openPoints.includeResolved && !!op.resolvedAt && localDateOf(op.resolvedAt) >= cutoff))
+    (op.status === 'open' || (config.openPoints.includeResolved && !!op.resolvedAt && localDateOf(op.resolvedAt) >= cutoff))
+    // frente não escolhida fica de fora; ponto sem frente entra sempre
+    && (!frontIds || !op.linkedPhaseId || frontIds.includes(op.linkedPhaseId)))
   if (points.length === 0) return ''
+  const showKind = points.some((op) => op.kind)
+  const showSide = points.some((op) => op.side)
+  const phaseNames = new Map(project.phases.map((ph) => [ph.id, ph.name]))
+  const colCount = 6 + (showKind ? 1 : 0) + (showSide ? 1 : 0)
 
   const entryNames = new Map<string, string>()
   const addNames = (entries: Entry[]) => { for (const e of entries) { entryNames.set(e.id, e.name); addNames(e.subtasks) } }
@@ -1157,7 +1164,9 @@ function buildOpenPointsSection(project: Project, settings: AppSettings, config:
     const overdue = open && !!op.dueDate && op.dueDate < today
     return `
       <tr class="no-break">
-        <td class="font-medium">${esc(op.title)}${open ? '' : ` ${pill('done', t('report.resolvedPill'))}`}</td>
+        <td class="font-medium">${esc(op.title)}${open ? '' : ` ${pill('done', t('report.resolvedPill'))}`}${op.linkedPhaseId && phaseNames.get(op.linkedPhaseId) ? `<div class="text-small-muted">${esc(phaseNames.get(op.linkedPhaseId))}</div>` : ''}</td>
+        ${showKind ? `<td>${op.kind ? esc(t(`report.kind_${op.kind}`)) : '<span class="text-muted">—</span>'}</td>` : ''}
+        ${showSide ? `<td>${op.side ? esc(t(`report.side_${op.side}`)) : '<span class="text-muted">—</span>'}</td>` : ''}
         <td><span class="pill ${PRIORITY_PILL[op.priority] ?? 'pill-pend'}">${esc(t(`report.prio_${op.priority}`))}</span></td>
         <td>${esc(op.responsible) || '<span class="text-muted">—</span>'}</td>
         <td style="white-space:nowrap;">${op.dueDate ? `<span class="${overdue ? 'text-danger' : ''}">${fmtDate(op.dueDate, settings.dateFormat)}</span>` : '<span class="text-muted">—</span>'}</td>
@@ -1172,7 +1181,7 @@ function buildOpenPointsSection(project: Project, settings: AppSettings, config:
     for (const prio of ['high', 'medium', 'low']) {
       const group = sorted.filter((op) => op.priority === prio)
       if (group.length === 0) continue
-      body += `<tr class="group-row no-break"><td colspan="6">${esc(t(`report.prio_${prio}`))} · ${group.length}</td></tr>${group.map(row).join('')}`
+      body += `<tr class="group-row no-break"><td colspan="${colCount}">${esc(t(`report.prio_${prio}`))} · ${group.length}</td></tr>${group.map(row).join('')}`
     }
   } else {
     body = sorted.map(row).join('')
@@ -1184,7 +1193,7 @@ function buildOpenPointsSection(project: Project, settings: AppSettings, config:
       <table style="table-layout:auto;">
         <thead>
           <tr>
-            <th>${t('report.colPoint')}</th><th>${t('report.colPriority')}</th><th>${t('report.responsible')}</th>
+            <th>${t('report.colPoint')}</th>${showKind ? `<th>${t('report.colKind')}</th>` : ''}${showSide ? `<th>${t('report.colSide')}</th>` : ''}<th>${t('report.colPriority')}</th><th>${t('report.responsible')}</th>
             <th>${t('report.colDue')}</th><th style="text-align:right;">${t('report.colDaysOpen')}</th><th>${t('report.colImpacted')}</th>
           </tr>
         </thead>

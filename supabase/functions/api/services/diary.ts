@@ -54,6 +54,9 @@ export const OpenPointCreate = z.object({
   Owner: PersonRef.optional(),
   DueDate: IsoDate.optional(),
   LinkedTaskId: Guid.optional(),
+  LinkedPhaseId: Guid.optional().describe("Frente (fase) do projeto a que o ponto pertence."),
+  Side: zEnum(Enums.PhaseSide).optional().describe("Quem precisa agir: Ploomes, Client ou ThirdParty."),
+  Kind: zEnum(Enums.OpenPointKind).optional().describe("Blocker, Decision ou Info."),
 }).strict();
 
 export const OpenPointPatch = z.object({
@@ -63,11 +66,23 @@ export const OpenPointPatch = z.object({
   Owner: PersonRef.nullable().optional(),
   DueDate: IsoDate.nullable().optional(),
   LinkedTaskId: Guid.nullable().optional(),
+  LinkedPhaseId: Guid.nullable().optional(),
+  Side: zEnum(Enums.PhaseSide).nullable().optional(),
+  Kind: zEnum(Enums.OpenPointKind).nullable().optional(),
 }).strict();
+
+/** A frente tem de ser uma fase do projeto do ponto. */
+async function checkPhase(ctx: Ctx, projectId: string | null, phaseId: string | null | undefined) {
+  if (!phaseId) return;
+  if (!projectId) throw validation("Frente só vale para ponto de projeto.", "LinkedPhaseId");
+  const [ph] = await ctx.tx`select id from phases where id = ${phaseId} and project_id = ${projectId}`;
+  if (!ph) throw validation("A frente não é uma fase deste projeto.", "LinkedPhaseId");
+}
 
 export async function createOpenPoint(ctx: Ctx, body: unknown): Promise<string> {
   const d = parseBody(OpenPointCreate, body);
   await checkScope(ctx, d);
+  await checkPhase(ctx, d.ProjectId ?? null, d.LinkedPhaseId);
   const [r] = await ctx.tx<{ id: string }[]>`insert into open_points ${
     ctx.tx({
       project_id: d.ProjectId ?? null,
@@ -79,6 +94,9 @@ export async function createOpenPoint(ctx: Ctx, body: unknown): Promise<string> 
       ...(await owner(ctx, d.Owner)),
       due_date: d.DueDate ?? null,
       linked_entry_id: d.LinkedTaskId ?? null,
+      linked_phase_id: d.LinkedPhaseId ?? null,
+      side: d.Side ?? null,
+      kind: d.Kind ?? null,
       created_by: ctx.user.id,
       created_by_name: ctx.user.name ?? ctx.user.email,
       created_by_avatar: ctx.user.avatarUrl,
@@ -97,6 +115,12 @@ export async function updateOpenPoint(ctx: Ctx, id: string, body: unknown, ifMat
   if (d.Priority !== undefined) set.priority = d.Priority;
   if (d.DueDate !== undefined) set.due_date = d.DueDate;
   if (d.LinkedTaskId !== undefined) set.linked_entry_id = d.LinkedTaskId;
+  if (d.LinkedPhaseId !== undefined) {
+    await checkPhase(ctx, row.project_id, d.LinkedPhaseId);
+    set.linked_phase_id = d.LinkedPhaseId;
+  }
+  if (d.Side !== undefined) set.side = d.Side;
+  if (d.Kind !== undefined) set.kind = d.Kind;
   if (d.Owner !== undefined) Object.assign(set, await owner(ctx, d.Owner));
   if (d.Description !== undefined && d.Description !== row.description) {
     await collabReset(ctx, `diary_${id}_op_description`);
