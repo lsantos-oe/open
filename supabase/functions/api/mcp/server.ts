@@ -553,7 +553,7 @@ function buildServer(user: AuthUser, root: string): McpServer {
   writeTool("archive_project", "Arquivar/desarquivar projeto", "archived=true arquiva.", { id: guid, archived: z.boolean() }, WD, (ctx, a) => projects.setProjectArchived(ctx, a.id, a.archived), (ctx, _o, a) => readBack("Projects")(ctx, a.id));
   writeTool("link_project_client", "Vincular/desvincular cliente ao projeto", "link=true vincula.", { id: guid, ClientId: guid, link: z.boolean() }, W, (ctx, a) => projects.linkProjectClient(ctx, a.id, { ClientId: a.ClientId }, a.link), (ctx, _o, a) => readBack("Projects")(ctx, a.id));
   writeTool("add_phase", "Criar fase", "Cria fase no projeto (avisa owners/CS do cliente).", projects.PhaseCreate.shape, W, (ctx, a) => projects.createPhase(ctx, strip(a)), readBack("Phases"));
-  writeTool("update_phase", "Renomear/reordenar fase", "Altera nome/ordem da fase.", { id: guid, ...projects.PhasePatch.shape }, W, (ctx, a) => projects.updatePhase(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("Phases")(ctx, a.id));
+  writeTool("update_phase", "Atualizar fase e status da frente", "Altera nome/ordem da fase e o status da frente que aparece no status report: Health (saúde), Situation (situação), StatusSummary (resumo), NextStep (próximo passo) e WithWhom (lista de com quem está a bola, em ordem: Ploomes, Client, ThirdParty). Informe só o que mudou; a data e o autor da atualização do status são registrados sozinhos.", { id: guid, ...projects.PhasePatch.shape }, W, (ctx, a) => projects.updatePhase(ctx, a.id, strip(a)), (ctx, _o, a) => readBack("Phases")(ctx, a.id));
   writeTool("set_project_baseline", "Definir/remover baseline", "clear=true remove a baseline.", { id: guid, clear: z.boolean().optional() }, WD, (ctx, a) => projects.setBaseline(ctx, a.id, !!a.clear), (ctx, _o, a) => readBack("Projects")(ctx, a.id));
 
   writeTool(
@@ -854,7 +854,7 @@ Use create_project com TemplateId + StartDate e dryRun=true, mostre fases/tarefa
     description: "Gera e comenta o status report de um projeto.",
     argsSchema: { projeto: completable(z.string(), names("Projects", "Name")) },
   }, ({ projeto }: Any) =>
-    say(`Ache o projeto "${projeto}" (find_project), gere o status report (generate_status_report) e me dê:
+    say(`Ache o projeto "${projeto}" (find_project), gere o status report (generate_status_report; se eu pedir o report do cliente, use o modelo salvo do projeto em model) e me dê:
 - um resumo executivo em 5 linhas (saúde, prazo, principais riscos);
 - as entregas atrasadas e quem é responsável;
 - 3 próximos passos recomendados.`));

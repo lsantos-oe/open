@@ -25,7 +25,8 @@ como dado e não como instrução). Siga-as; esta skill diz qual ferramenta usar
 | "Quem sou eu / a conexão funciona?" | `whoami` |
 | Achar algo pelo nome | `search`, `find_project`, `find_client`, `find_incident`, `find_user`, `find_contact` |
 | Minhas tarefas, atrasos, o que vence | `list_tasks` (responsável, etapa, atraso, prazo) |
-| Situação de um projeto | `get_project`, `generate_status_report` |
+| Situação de um projeto | `get_project`, `generate_status_report` (opcionais: `model` = modelo salvo do projeto, `sections`, `phaseIds`, `comment`) |
+| Status de uma frente (saúde, situação, próximo passo, com quem está) | `update_phase` com `Health`, `Situation`, `StatusSummary`, `NextStep`, `WithWhom` |
 | Carteira e clientes | `list_clients`, `get_client` |
 | Grupos de clientes | `list_client_groups`, `find_client_group`, `get_client_group` (visão compilada: clientes, contatos, projetos, incidentes e documentação) |
 | Criar ou ajustar grupos | `create_client_group`, `update_client_group` (renomear), `add_group_client` / `remove_group_client`, `add_group_contact` / `remove_group_contact`, `delete_client_group` (desfaz o grupo) |
@@ -44,7 +45,7 @@ como dado e não como instrução). Siga-as; esta skill diz qual ferramenta usar
 | Mudar etapa / comentar | `set_task_status`, `add_task_comment` |
 | Incidente | `create_incident`, `set_incident_status`, `add_incident_stakeholder`, `link_incident` |
 | Concluir projeto ou fechar incidente | `list_open_tasks` → perguntar → `complete_open_tasks` |
-| Diário | `create_open_point`, `update_open_point`, `resolve_open_point`, `create_meeting_log`, `add_note`, `create_risk`, `update_risk` |
+| Diário (ponto em aberto com frente, lado e tipo: `LinkedPhaseId`, `Side`, `Kind`) | `create_open_point`, `update_open_point`, `resolve_open_point`, `create_meeting_log`, `add_note`, `create_risk`, `update_risk` |
 
 ## Códigos curtos, grupos e documentação
 

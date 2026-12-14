@@ -57,16 +57,29 @@ a prévia com `needsConfirmation` e só gravam quando chamadas de novo com `dryR
 |---|---|
 | Exploração | `whoami`, `describe_model`, `odata_query` (qualquer consulta OData), `get_entity`, `search` |
 | Busca por nome | `find_client`, `find_project`, `find_incident`, `find_contact`, `find_user` |
-| Projetos | `list_projects`, `get_project`, `generate_status_report`, `workload_by_person`, `list_templates` · escrita: `create_project`, `update_project`, `archive_project`, `link_project_client`, `add_phase`, `update_phase`, `set_project_baseline` |
+| Projetos | `list_projects`, `get_project`, `generate_status_report`, `workload_by_person`, `list_templates` · escrita: `create_project`, `update_project`, `archive_project`, `link_project_client`, `add_phase`, `update_phase` (nome, ordem e status da frente: `Health`, `Situation`, `StatusSummary`, `NextStep`, `WithWhom`), `set_project_baseline` |
 | Tarefas | `list_tasks`, `get_task` · escrita: `create_task`, `update_task` (inclui `Order`, a posição na fase), `reorder_tasks` (ordem de exibição das tarefas da fase), `set_task_status`, `change_task_dates`, `add_task_comment` |
 | Clientes/contatos | `list_clients`, `get_client` · escrita: `create_client`, `update_client`, `archive_client`, `create_contact`, `update_contact`, `link_contact_client` |
 | Sustentação | `list_incidents`, `get_incident` · escrita: `create_incident`, `update_incident`, `set_incident_status`, `link_incident`, `add_incident_stakeholder` |
-| Diário/riscos | `list_open_points` · escrita: `create_open_point`, `update_open_point`, `resolve_open_point`, `create_meeting_log`, `add_note`, `create_risk`, `update_risk` |
+| Diário/riscos | `list_open_points` · escrita: `create_open_point`, `update_open_point` (ambas aceitam `LinkedPhaseId` = frente, `Side` = `Ploomes`/`Client`/`ThirdParty` e `Kind` = `Blocker`/`Decision`/`Info`), `resolve_open_point`, `create_meeting_log`, `add_note`, `create_risk`, `update_risk` |
 | Pessoas/avisos | `list_users`, `list_my_notifications`, `mark_notifications_read`, `list_retros` |
 | Encerramento | `list_open_tasks`, `complete_open_tasks` (ao concluir projeto ou resolver/fechar incidente, como o app) |
 | Lote | `intake_preview`, `intake_commit` |
 
 Anotações MCP: leitura `readOnlyHint: true`; mudanças de status/datas/arquivamento `destructiveHint: true`.
+
+### `generate_status_report`
+
+Devolve o status report do projeto em Markdown. Parâmetros (todos opcionais, exceto `projectId`):
+
+| Parâmetro | O que faz |
+|---|---|
+| `model` | Nome de um modelo salvo do projeto (criado na tela de status report). Aplica as seções e as frentes dele |
+| `sections` | Lista entre `statusByFront`, `phases`, `openPoints`, `risks`, `delays`. Tem prioridade sobre `model` |
+| `phaseIds` | Só estas frentes (fases) |
+| `comment` | Comentário do período, em Markdown |
+
+Sem parâmetros traz tudo. Visão geral, notas e atas e blocos de texto existem só no report HTML do app.
 
 ## Resources
 
