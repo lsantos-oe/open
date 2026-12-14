@@ -1,6 +1,5 @@
 // Ponto em aberto com frente, lado e tipo pela API — SQL real (PGlite).
 //   deno test -A tests/open_point_fields.test.ts
-// deno-lint-ignore-file no-explicit-any
 import { assertEquals, assertRejects } from "@std/assert";
 import * as diary from "../services/diary.ts";
 import { newHarness } from "./_pglite.ts";

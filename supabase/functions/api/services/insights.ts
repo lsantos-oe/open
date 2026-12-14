@@ -48,7 +48,13 @@ export interface StatusReportOpts {
 }
 
 /** Seções do modelo da tela → seções do relatório em Markdown. */
-function modelSections(cfg: Record<string, any>): ReportSection[] {
+/** Parte da configuração de um modelo salvo que a API usa. */
+interface ModelConfig {
+  sections?: Record<string, unknown>;
+  phaseIds?: unknown;
+}
+
+function modelSections(cfg: ModelConfig): ReportSection[] {
   const on = (k: string) => cfg?.sections?.[k] === true;
   const out: ReportSection[] = [];
   if (on("phaseStatus")) out.push("statusByFront");
@@ -63,12 +69,13 @@ export async function statusReport(ctx: Ctx, projectId: string, opts: StatusRepo
   let sections: ReportSection[] = [...REPORT_SECTIONS];
   let phaseIds = opts.phaseIds;
   if (opts.model) {
-    const rows = await ctx.tx<{ name: string; config: Record<string, any> }[]>`
+    const rows = await ctx.tx<{ name: string; config: ModelConfig | null }[]>`
       select name, config from report_models where project_id = ${projectId} order by name`;
     const m = rows.find((r) => r.name.trim().toLowerCase() === opts.model!.trim().toLowerCase());
     if (!m) throw validation(`Modelo não encontrado neste projeto. Disponíveis: ${rows.map((r) => r.name).join(", ") || "nenhum"}.`, "model");
-    sections = modelSections(m.config);
-    if (!phaseIds && Array.isArray(m.config?.phaseIds)) phaseIds = m.config.phaseIds;
+    sections = modelSections(m.config ?? {});
+    const saved = m.config?.phaseIds;
+    if (!phaseIds && Array.isArray(saved)) phaseIds = saved.filter((x): x is string => typeof x === "string");
   }
   if (opts.sections) sections = opts.sections;
   const has = (k: ReportSection) => sections.includes(k);

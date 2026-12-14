@@ -1,6 +1,5 @@
 // Status por frente (saúde, situação, resumo, próximo passo, com quem está) pela API — SQL real (PGlite).
 //   deno test -A tests/phase_status.test.ts
-// deno-lint-ignore-file no-explicit-any
 import { assertEquals, assertRejects } from "@std/assert";
 import * as projects from "../services/projects.ts";
 import { newHarness } from "./_pglite.ts";
