@@ -426,9 +426,15 @@ tr:last-child td { border-bottom: none; }
 .risk-flag { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
 .risk-flag-r { background: #E24B4A; }
 .risk-flag-o { background: #F59E0B; }
-.op-desc { font-weight: 400; font-size: 11px; color: #57534E; line-height: 1.45; margin-top: 3px; }
-.op-desc p { margin: 0 0 3px; }
-.op-desc ul, .op-desc ol { margin: 2px 0 3px; padding-left: 16px; }
+/* PONTOS EM ABERTO: cada ponto é um tbody (título + descrição em linha própria, com a largura toda) */
+.op-table tbody tr:last-child td { border-bottom: 0.5px solid #E7E5E4; }
+.op-table tbody:last-child tr:last-child td { border-bottom: none; }
+.op-table th:first-child { width: 36%; }
+.op-table tr.op-has-desc td { border-bottom: none; padding-bottom: 2px; }
+td.op-desc { padding: 0 12px 10px; font-size: 11px; color: #57534E; line-height: 1.5; }
+.op-desc p { margin: 0 0 4px; }
+.op-desc p:last-child { margin-bottom: 0; }
+.op-desc ul, .op-desc ol { margin: 2px 0 4px; padding-left: 18px; }
 .risk-desc { flex: 1; font-size: 12px; color: #1C1917; line-height: 1.4; }
 .risk-owner { font-size: 11px; color: #A8A29E; flex-shrink: 0; padding-left: 10px; }
 
@@ -1166,9 +1172,10 @@ function buildOpenPointsSection(project: Project, settings: AppSettings, config:
     const open = op.status === 'open'
     const days = open ? Math.max(0, Math.floor((Date.now() - new Date(op.createdAt).getTime()) / 86_400_000)) : undefined
     const overdue = open && !!op.dueDate && op.dueDate < today
-    return `
-      <tr class="no-break">
-        <td class="font-medium">${esc(op.title)}${open ? '' : ` ${pill('done', t('report.resolvedPill'))}`}${op.linkedPhaseId && phaseNames.get(op.linkedPhaseId) ? `<div class="text-small-muted">${esc(phaseNames.get(op.linkedPhaseId))}</div>` : ''}${config.openPoints.includeDescription && op.description?.trim() ? `<div class="op-desc">${rich(op.description)}</div>` : ''}</td>
+    const desc = config.openPoints.includeDescription && op.description?.trim() ? rich(op.description) : ''
+    return `<tbody class="no-break">
+      <tr${desc ? ' class="op-has-desc"' : ''}>
+        <td class="font-medium">${esc(op.title)}${open ? '' : ` ${pill('done', t('report.resolvedPill'))}`}${op.linkedPhaseId && phaseNames.get(op.linkedPhaseId) ? `<div class="text-small-muted">${esc(phaseNames.get(op.linkedPhaseId))}</div>` : ''}</td>
         ${showKind ? `<td>${op.kind ? esc(t(`report.kind_${op.kind}`)) : '<span class="text-muted">—</span>'}</td>` : ''}
         ${showSide ? `<td>${op.side ? esc(t(`report.side_${op.side}`)) : '<span class="text-muted">—</span>'}</td>` : ''}
         <td><span class="pill ${PRIORITY_PILL[op.priority] ?? 'pill-pend'}">${esc(t(`report.prio_${op.priority}`))}</span></td>
@@ -1176,8 +1183,9 @@ function buildOpenPointsSection(project: Project, settings: AppSettings, config:
         <td style="white-space:nowrap;">${op.dueDate ? `<span class="${overdue ? 'text-danger' : ''}">${fmtDate(op.dueDate, settings.dateFormat)}</span>` : '<span class="text-muted">—</span>'}</td>
         <td style="text-align:right;white-space:nowrap;">${days !== undefined ? `${days}d` : '<span class="text-muted">—</span>'}</td>
         <td>${esc(op.linkedEntryId ? entryNames.get(op.linkedEntryId) : '') || '<span class="text-muted">—</span>'}</td>
-      </tr>
-    `
+      </tr>${desc ? `
+      <tr><td colspan="${colCount}" class="op-desc">${desc}</td></tr>` : ''}
+    </tbody>`
   }
 
   let body = ''
@@ -1185,7 +1193,7 @@ function buildOpenPointsSection(project: Project, settings: AppSettings, config:
     for (const prio of ['high', 'medium', 'low']) {
       const group = sorted.filter((op) => op.priority === prio)
       if (group.length === 0) continue
-      body += `<tr class="group-row no-break"><td colspan="${colCount}">${esc(t(`report.prio_${prio}`))} · ${group.length}</td></tr>${group.map(row).join('')}`
+      body += `<tbody class="no-break"><tr class="group-row"><td colspan="${colCount}">${esc(t(`report.prio_${prio}`))} · ${group.length}</td></tr></tbody>${group.map(row).join('')}`
     }
   } else {
     body = sorted.map(row).join('')
@@ -1194,14 +1202,14 @@ function buildOpenPointsSection(project: Project, settings: AppSettings, config:
   return `
     <div class="section">
       <div class="section-title">${t('report.secOpenPoints')}</div>
-      <table style="table-layout:auto;">
+      <table class="op-table" style="table-layout:auto;">
         <thead>
           <tr>
             <th>${t('report.colPoint')}</th>${showKind ? `<th>${t('report.colKind')}</th>` : ''}${showSide ? `<th>${t('report.colSide')}</th>` : ''}<th>${t('report.colPriority')}</th><th>${t('report.responsible')}</th>
             <th>${t('report.colDue')}</th><th style="text-align:right;">${t('report.colDaysOpen')}</th><th>${t('report.colImpacted')}</th>
           </tr>
         </thead>
-        <tbody>${body}</tbody>
+        ${body}
       </table>
     </div>
   `
