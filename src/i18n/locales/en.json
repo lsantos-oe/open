@@ -652,6 +652,7 @@
     "cfgBlockRemove": "Remove block",
     "cfgBlockLabel": "Text block",
     "cfgOpIncludeResolved": "Include points resolved in the last 30 days",
+    "cfgOpIncludeDescription": "Show each point's description",
     "cfgOpGroupBy": "Group points",
     "cfgGroupNone": "No grouping",
     "cfgGroupPriority": "By priority",

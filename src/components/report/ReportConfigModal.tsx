@@ -326,6 +326,11 @@ export default function ReportConfigModal({ project, onGenerate, onGenerateLink,
                           onChange={() => patch({ openPoints: { ...config.openPoints, includeResolved: !config.openPoints.includeResolved } })} />
                         <span className={labelCls}>{t('report.cfgOpIncludeResolved')}</span>
                       </label>
+                      <label className="flex items-center gap-2 cursor-pointer group">
+                        <input type="checkbox" checked={config.openPoints.includeDescription} className={checkCls}
+                          onChange={() => patch({ openPoints: { ...config.openPoints, includeDescription: !config.openPoints.includeDescription } })} />
+                        <span className={labelCls}>{t('report.cfgOpIncludeDescription')}</span>
+                      </label>
                       <Select wrapperClassName="min-w-[170px]" aria-label={t('report.cfgOpGroupBy')} value={config.openPoints.groupBy}
                         onChange={(e) => patch({ openPoints: { ...config.openPoints, groupBy: e.target.value as 'none' | 'priority' } })}>
                         <option value="none">{t('report.cfgGroupNone')}</option>

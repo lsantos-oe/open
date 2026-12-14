@@ -653,6 +653,7 @@
     "cfgBlockRemove": "Quitar bloque",
     "cfgBlockLabel": "Bloque de texto",
     "cfgOpIncludeResolved": "Incluir resueltos en los últimos 30 días",
+    "cfgOpIncludeDescription": "Mostrar la descripción de cada punto",
     "cfgOpGroupBy": "Agrupar puntos",
     "cfgGroupNone": "Sin agrupar",
     "cfgGroupPriority": "Por prioridad",

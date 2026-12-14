@@ -82,7 +82,7 @@ export async function statusReport(ctx: Ctx, projectId: string, opts: StatusRepo
       },
       { nav: "Risks", select: ["Description", "Probability", "Impact", "Score", "Status", "Owner"], top: 20 },
       { nav: "DelayLogs", select: ["TaskName", "Days", "Responsibility", "Description", "CreatedAt"], top: 10 },
-      { nav: "OpenPoints", select: ["Title", "Status", "Owner", "DueDate", "IsOverdue", "Side", "Kind", "LinkedPhaseId", "DaysOpen"], filter: undefined, top: 30 },
+      { nav: "OpenPoints", select: ["Title", "Description", "Status", "Owner", "DueDate", "IsOverdue", "Side", "Kind", "LinkedPhaseId", "DaysOpen"], filter: undefined, top: 30 },
     ],
   }) as Row;
   if (!p) throw notFound();
@@ -135,6 +135,8 @@ export async function statusReport(ctx: Ctx, projectId: string, opts: StatusRepo
     for (const o of ops) {
       const tags = [KIND_PT[o.Kind], o.Side ? `lado: ${SIDE_PT[o.Side] ?? o.Side}` : "", frontName.get(o.LinkedPhaseId), o.DaysOpen != null ? `${o.DaysOpen}d em aberto` : ""].filter(Boolean);
       lines.push(`- ${o.Title}${o.Owner ? ` — ${o.Owner}` : ""}${o.DueDate ? ` (até ${o.DueDate}${o.IsOverdue ? " ⚠️" : ""})` : ""}${tags.length ? ` [${tags.join(" · ")}]` : ""}`);
+      const desc = String(o.Description ?? "").trim();
+      if (desc) for (const l of desc.split(/\r?\n/)) if (l.trim()) lines.push(`  > ${l.trim()}`);
     }
   }
   if (has("delays") && (p.DelayLogs ?? []).length) {

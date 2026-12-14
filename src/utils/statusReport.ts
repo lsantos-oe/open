@@ -57,7 +57,7 @@ export interface ReportConfig {
   blocks: ReportTextBlock[]
   /** Frentes (fases) que entram nas seções que as listam; null = todas. */
   phaseIds: string[] | null
-  openPoints: { includeResolved: boolean; groupBy: 'none' | 'priority' }
+  openPoints: { includeResolved: boolean; groupBy: 'none' | 'priority'; includeDescription: boolean }
   /** periodDays 0 = todo o histórico. */
   notes: { periodDays: number; includeMeetings: boolean }
   planColumns: {
@@ -101,7 +101,7 @@ export const DEFAULT_REPORT_CONFIG: ReportConfig = {
   order: [...DEFAULT_SECTION_ORDER],
   blocks: [],
   phaseIds: null,
-  openPoints: { includeResolved: false, groupBy: 'none' },
+  openPoints: { includeResolved: false, groupBy: 'none', includeDescription: true },
   notes: { periodDays: 15, includeMeetings: true },
   planColumns: {
     type: true,
@@ -170,6 +170,7 @@ export function normalizeReportConfig(raw: unknown): ReportConfig {
     openPoints: {
       includeResolved: bool(r.openPoints?.includeResolved, d.openPoints.includeResolved),
       groupBy: r.openPoints?.groupBy === 'priority' ? 'priority' : 'none',
+      includeDescription: bool(r.openPoints?.includeDescription, d.openPoints.includeDescription),
     },
     notes: {
       periodDays: Number.isFinite(periodDays) && periodDays >= 0 ? Math.floor(periodDays) : d.notes.periodDays,
@@ -425,6 +426,9 @@ tr:last-child td { border-bottom: none; }
 .risk-flag { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
 .risk-flag-r { background: #E24B4A; }
 .risk-flag-o { background: #F59E0B; }
+.op-desc { font-weight: 400; font-size: 11px; color: #57534E; line-height: 1.45; margin-top: 3px; }
+.op-desc p { margin: 0 0 3px; }
+.op-desc ul, .op-desc ol { margin: 2px 0 3px; padding-left: 16px; }
 .risk-desc { flex: 1; font-size: 12px; color: #1C1917; line-height: 1.4; }
 .risk-owner { font-size: 11px; color: #A8A29E; flex-shrink: 0; padding-left: 10px; }
 
@@ -1164,7 +1168,7 @@ function buildOpenPointsSection(project: Project, settings: AppSettings, config:
     const overdue = open && !!op.dueDate && op.dueDate < today
     return `
       <tr class="no-break">
-        <td class="font-medium">${esc(op.title)}${open ? '' : ` ${pill('done', t('report.resolvedPill'))}`}${op.linkedPhaseId && phaseNames.get(op.linkedPhaseId) ? `<div class="text-small-muted">${esc(phaseNames.get(op.linkedPhaseId))}</div>` : ''}</td>
+        <td class="font-medium">${esc(op.title)}${open ? '' : ` ${pill('done', t('report.resolvedPill'))}`}${op.linkedPhaseId && phaseNames.get(op.linkedPhaseId) ? `<div class="text-small-muted">${esc(phaseNames.get(op.linkedPhaseId))}</div>` : ''}${config.openPoints.includeDescription && op.description?.trim() ? `<div class="op-desc">${rich(op.description)}</div>` : ''}</td>
         ${showKind ? `<td>${op.kind ? esc(t(`report.kind_${op.kind}`)) : '<span class="text-muted">—</span>'}</td>` : ''}
         ${showSide ? `<td>${op.side ? esc(t(`report.side_${op.side}`)) : '<span class="text-muted">—</span>'}</td>` : ''}
         <td><span class="pill ${PRIORITY_PILL[op.priority] ?? 'pill-pend'}">${esc(t(`report.prio_${op.priority}`))}</span></td>
