@@ -392,7 +392,8 @@ interface AppStore {
   // Diary — Open Points
   addOpenPoint: (scope: DiaryScope, op: Omit<OpenPoint, 'id' | 'comments' | 'attachments' | 'createdAt'>) => void
   updateOpenPoint: (scope: DiaryScope, opId: string, patch: Partial<OpenPoint>) => void
-  resolveOpenPoint: (scope: DiaryScope, opId: string, resolution: string, resolvedBy: string) => void
+  /** Quem resolveu é sempre o usuário logado (resolved_by é uuid → profiles.id). */
+  resolveOpenPoint: (scope: DiaryScope, opId: string, resolution: string) => void
   deleteOpenPoint: (scope: DiaryScope, opId: string) => void
 
   // Diary — Meetings
@@ -3079,8 +3080,11 @@ export const useAppStore = create<AppStore>()(
         })
       },
 
-      resolveOpenPoint(scope, opId, resolution, resolvedBy) {
+      resolveOpenPoint(scope, opId, resolution) {
         const now = new Date().toISOString()
+        const resolvedBy = useAuthStore.getState().user?.id
+        const prevProjects = get().projects
+        const prevIncidents = get().incidents
         const patchFn = (op: OpenPoint) => op.id === opId ? { ...op, status: 'resolved' as const, resolution, resolvedAt: now, resolvedBy } : op
         if (scope.type === 'project') {
           set((s) => ({ projects: mutateProject(s.projects, scope.id, (p) => ({ ...p, openPoints: (p.openPoints ?? []).map(patchFn) })) }))
@@ -3089,10 +3093,10 @@ export const useAppStore = create<AppStore>()(
         }
         sync(async () => {
           const { error } = await supabase.from('open_points').update({
-            status: 'resolved', resolution_note: resolution, resolved_at: now, resolved_by: resolvedBy,
+            status: 'resolved', resolution_note: resolution, resolved_at: now, resolved_by: resolvedBy ?? null,
           }).eq('id', opId)
           if (error) throw new Error(error.message)
-        })
+        }, () => set({ projects: prevProjects, incidents: prevIncidents }))
       },
 
       deleteOpenPoint(scope, opId) {

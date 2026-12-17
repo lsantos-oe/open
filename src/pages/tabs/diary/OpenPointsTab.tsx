@@ -232,8 +232,7 @@ export default function OpenPointsTab({ scope, openPoints, phases }: Props) {
 
   function handleResolve() {
     if (!resolveOp || !resolution.trim()) return
-    const { profile } = useAppStore.getState() as any
-    resolveOpenPoint(scope, resolveOp.id, resolution.trim(), profile?.full_name ?? 'PM')
+    resolveOpenPoint(scope, resolveOp.id, resolution.trim())
     setResolveOp(null)
     setResolution('')
   }
@@ -460,7 +459,7 @@ export default function OpenPointsTab({ scope, openPoints, phases }: Props) {
                   <p className="text-xs font-medium mb-1" style={{ color: 'var(--color-success-text, #16a34a)' }}>{t('diary.opResolution')}</p>
                   <DocView markdown={drawerItem.resolution} />
                   {drawerItem.resolvedBy && (
-                    <p className="text-xs mt-1" style={{ color: 'var(--text-tertiary)' }}>{t('diary.resolvedBy')}: {drawerItem.resolvedBy}</p>
+                    <p className="text-xs mt-1" style={{ color: 'var(--text-tertiary)' }}>{t('diary.resolvedBy')}: {teamDirectory.find((u) => u.id === drawerItem.resolvedBy)?.name ?? drawerItem.resolvedBy}</p>
                   )}
                 </div>
               )}
