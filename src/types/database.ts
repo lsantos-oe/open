@@ -82,6 +82,8 @@ export interface DbSubtaskJson {
 // ─── Table row types ──────────────────────────────────────────────────────────
 
 export type UserRole = 'admin' | 'member'
+/** Função de trabalho (playbook de OE), separada do acesso. Uma pessoa pode ter várias. */
+export type UserFunction = 'fde' | 'fde_operador' | 'dev' | 'coordenacao' | 'diretoria'
 
 export interface DbProfile {
   id: string
@@ -90,6 +92,8 @@ export interface DbProfile {
   avatar_url: string | null
   role: UserRole
   active: boolean
+  /** Funções de trabalho (FDE, FDE Operador…). Ausente antes da migração do playbook. */
+  functions?: UserFunction[] | null
   created_at: string | null
   /** ID numérico do Discord (alertas por DM). Só a Edge Function discord-link grava. */
   discord_user_id?: string | null
@@ -203,6 +207,7 @@ export interface DbEntry {
   owners: any[] | null                // JSONB — EntryOwner[]
   hidden_from_plan: boolean | null
   is_documentation?: boolean | null
+  cycle_id?: string | null
   created_at: string | null
   created_by: string | null
   updated_at: string | null
@@ -354,6 +359,16 @@ export interface DbClient {
   created_at: string | null
   created_by: string | null
   archived: boolean | null
+  // Playbook de OE (opcionais: ausentes antes da migração 20261218)
+  fde_owner_id?: string | null
+  fde_operator_ids?: string[] | null
+  squad_id?: string | null
+  service_format?: string | null
+  slot?: string | null
+  model_situation?: string | null
+  cycle_days?: number | null
+  cycle_days_changed?: any | null
+  wau_target?: number | null
 }
 
 export interface DbClientContact {
@@ -409,6 +424,12 @@ export interface DbIncident {
   created_by: string | null
   updated_at: string | null
   updated_by: string | null
+  // Playbook de OE (opcionais: ausentes antes da migração 20261218)
+  request_type?: string | null
+  categories?: string[] | null
+  channel?: string | null
+  requester_contact_id?: string | null
+  evolution?: any | null
 }
 
 export interface DbIncidentClient {

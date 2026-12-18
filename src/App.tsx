@@ -70,6 +70,7 @@ export default function App() {
         app.subscribeNotifications()
         await timedLoad('clientes', () => app.loadClients())
         await timedLoad('incidentes', () => app.loadIncidents())
+        await timedLoad('playbook', () => app.loadPlaybook())
         await timedLoad('contatos', () => app.loadContacts())
         await timedLoad('grupos de clientes', () => app.loadClientGroups())
         await timedLoad('tarefas soltas', () => app.loadStandaloneTasks())

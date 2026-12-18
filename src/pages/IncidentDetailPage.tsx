@@ -17,6 +17,7 @@ import HistoryTab from '@/pages/tabs/diary/HistoryTab'
 import EntryBoard, { BoardCard } from '@/components/plan/EntryBoard'
 import IncidentEntryModal from '@/components/plan/IncidentEntryModal'
 import OwnersField from '@/components/plan/OwnersField'
+import IncidentPlaybookSection from '@/components/incidents/IncidentPlaybookSection'
 import { AnchorNav } from '@/components/ui/AnchorNav'
 import { EntityCodeLink } from '@/components/ui/CodeBadge'
 import { StatusDot } from '@/components/ui/StatusDot'
@@ -269,6 +270,8 @@ export default function IncidentDetailPage() {
                 <Input type="date" value={incident.deadline ?? ''} onChange={(e) => updateIncident(incident.id, { deadline: e.target.value || undefined })} />
               </Field>
             </div>
+
+            <IncidentPlaybookSection incident={incident} />
 
             <Field label={t('incident.description')}>
               <DocField kind="incident.description" target={{ id: incident.id }} value={incident.description} minHeight={110} />

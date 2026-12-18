@@ -17,12 +17,14 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { UsersGroupIcon } from '@/components/ui/icons'
 import { useSort } from '@/hooks/useSort'
 import { useColumnVisibility, ColumnDef } from '@/hooks/useColumnVisibility'
-import type { UserRole, DbProfile } from '@/types/database'
+import type { UserRole, DbProfile, UserFunction } from '@/types/database'
+import { USER_FUNCTIONS } from '@/utils/playbook'
 
 const COLUMNS: ColumnDef[] = [
   { key: 'name', label: 'Nome', locked: true },
   { key: 'email', label: 'E-mail' },
   { key: 'role', label: 'Papel' },
+  { key: 'functions', label: 'Função' },
   { key: 'status', label: 'Status' },
 ]
 
@@ -30,7 +32,8 @@ const COLUMNS: ColumnDef[] = [
  *  reused as-is by the standalone /users route and by the "Usuários" tab in Configurações. */
 export function UsersManagementPanel() {
   const { t } = useTranslation()
-  const { teamDirectory, invitedUsers, inviteUser, deleteInvite, updateProfileRole, setProfileActive } = useAppStore()
+  const { teamDirectory, invitedUsers, inviteUser, deleteInvite, updateProfileRole, setProfileActive, updateProfileFunctions } = useAppStore()
+  const isAdmin = useAuthStore((s) => s.profile?.role === 'admin')
   const { user } = useAuthStore()
 
   const [showInvite, setShowInvite] = useState(false)
@@ -135,6 +138,11 @@ export function UsersManagementPanel() {
                   <SortableHeader label="Papel" field="role" sortField={sortField} sortDir={sortDir} onSort={toggleSort} />
                 </th>
               )}
+              {isVisible('functions') && (
+                <th className="text-left px-4 py-2 font-medium" style={{ color: 'var(--text-tertiary)' }} title="Função de trabalho no playbook de OE (não muda o acesso)">
+                  Função
+                </th>
+              )}
               {isVisible('status') && (
                 <th className="text-left px-4 py-2 font-medium" style={{ color: 'var(--text-tertiary)' }}>
                   <SortableHeader label="Status" field="status" sortField={sortField} sortDir={sortDir} onSort={toggleSort} />
@@ -168,6 +176,17 @@ export function UsersManagementPanel() {
                         <option value="member">Membro</option>
                         <option value="admin">Admin</option>
                       </Select>
+                    </td>
+                  )}
+                  {isVisible('functions') && (
+                    <td className="px-4 py-3" style={{ minWidth: 180 }}>
+                      <MultiSelect
+                        values={p.functions ?? []}
+                        onChange={(ids) => updateProfileFunctions(p.id, ids as UserFunction[])}
+                        options={USER_FUNCTIONS.map((f) => ({ id: f.id, label: f.label }))}
+                        placeholder="—"
+                        disabled={!isAdmin && !isSelf}
+                      />
                     </td>
                   )}
                   {isVisible('status') && (

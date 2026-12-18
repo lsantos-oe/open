@@ -11,7 +11,9 @@ import OwnersField from '@/components/plan/OwnersField'
 
 interface Props { project: Project; /** Título da seção quando a equipe aparece dentro da Visão geral (o botão de adicionar fica na mesma linha). */ heading?: string }
 
-const ROLES = ['PM', 'Dev Lead', 'Desenvolvedor', 'Consultor', 'Analista', 'Cliente (Champion)', 'Patrocinador']
+// Playbook de OE: a equipe interna do projeto é FDE, FDEs Operadores e devs. Sponsors e champions do cliente ficam
+// em "Avaliadores do cliente" (project_contacts). Papéis antigos continuam aparecendo como texto.
+const ROLES = ['FDE', 'FDE Operador', 'Dev']
 
 function memberToOwner(m: Omit<TeamMember, 'id'>): EntryOwner[] {
   if (!m.name) return []
@@ -23,7 +25,7 @@ export default function TeamTab({ project, heading }: Props) {
   const { addTeamMember, updateTeamMember, removeTeamMember, teamDirectory, contacts } = useAppStore()
   const [open, setOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
-  const [form, setForm] = useState<Omit<TeamMember, 'id'>>({ name: '', role: 'PM', email: '' })
+  const [form, setForm] = useState<Omit<TeamMember, 'id'>>({ name: '', role: 'FDE Operador', email: '' })
   const [pendingOwner, setPendingOwner] = useState<EntryOwner[]>([])
 
   const directoryAsTeam: TeamMember[] = useMemo(
@@ -37,7 +39,7 @@ export default function TeamTab({ project, heading }: Props) {
 
   function openAdd() {
     setEditId(null)
-    setForm({ name: '', role: 'PM', email: '' })
+    setForm({ name: '', role: 'FDE Operador', email: '' })
     setPendingOwner([])
     setOpen(true)
   }
@@ -72,6 +74,9 @@ export default function TeamTab({ project, heading }: Props) {
   }
 
   const roleColors: Record<string, { bg: string; color: string }> = {
+    FDE: { bg: 'var(--color-violet-bg)', color: 'var(--color-violet-text)' },
+    'FDE Operador': { bg: 'var(--color-info-bg)', color: 'var(--color-info-text)' },
+    Dev: { bg: 'var(--color-success-bg)', color: 'var(--color-success-text)' },
     PM: { bg: 'var(--color-violet-bg)', color: 'var(--color-violet-text)' },
     'Dev Lead': { bg: 'var(--color-info-bg)', color: 'var(--color-info-text)' },
     Desenvolvedor: { bg: 'var(--color-success-bg)', color: 'var(--color-success-text)' },

@@ -25,12 +25,15 @@ import { contactsForClients } from '@/utils/contacts'
 import OwnersField from '@/components/plan/OwnersField'
 import { useSort } from '@/hooks/useSort'
 import { useColumnVisibility, ColumnDef } from '@/hooks/useColumnVisibility'
-import { Incident, IncidentStatus, Probability, EntryOwner, TeamMember } from '@/types'
+import { Incident, IncidentStatus, Probability, EntryOwner, TeamMember, RequestType, RequestChannel } from '@/types'
+import { REQUEST_CATEGORIES, REQUEST_CHANNELS, REQUEST_TYPES, labelOf } from '@/utils/playbook'
+import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { exportIncidentsCsv } from '@/utils/exportListsCsv'
 import RichTextInput from '@/components/editor/RichTextInput'
 
 const COLUMNS: ColumnDef[] = [
   { key: 'title', label: 'Título', locked: true },
+  { key: 'requestType', label: 'Tipo' },
   { key: 'clients', label: 'Clientes' },
   { key: 'owner', label: 'Responsável' },
   { key: 'status', label: 'Status' },
@@ -178,6 +181,11 @@ export default function IncidentsPage() {
   const [impact, setImpact] = useState<Probability>('medium')
   const [deadline, setDeadline] = useState('')
   const [templateId, setTemplateId] = useState('')
+  const [requestType, setRequestType] = useState<RequestType | ''>('')
+  const [categories, setCategories] = useState<string[]>([])
+  const [channel, setChannel] = useState<RequestChannel | ''>('')
+  const [requesterId, setRequesterId] = useState('')
+  const [typeFilter, setTypeFilter] = useState<string[]>([])
   const [description, setDescription] = useState('')
   // Pergunta "criar a tarefa-espelho?": a última resposta fica guardada (começa marcada).
   const [mirror, setMirror] = useState<boolean>(() => { try { return localStorage.getItem('pb-incident-mirror') !== '0' } catch { return true } })
@@ -225,14 +233,16 @@ export default function IncidentsPage() {
       }
       if (statusFilter.length > 0 && !statusFilter.includes(i.status)) return false
       if (priorityFilter.length > 0 && !priorityFilter.includes(i.priority)) return false
+      if (typeFilter.length > 0 && !typeFilter.includes(i.requestType ?? 'none')) return false
       if (clientFilter.length > 0 && !clientFilter.some((id) => i.clientIds.includes(id))) return false
       if (ownerFilter.length > 0 && (!i.owner || !ownerFilter.includes(ownerKey(i.owner)))) return false
       return true
     })
-  }, [incidents, search, statusFilter, priorityFilter, clientFilter, ownerFilter, onlyMine, user])
+  }, [incidents, search, statusFilter, priorityFilter, typeFilter, clientFilter, ownerFilter, onlyMine, user])
 
   const { sortField, sortDir, toggleSort, sortItems } = useSort<Incident>({
     title: (i) => i.title,
+    requestType: (i) => i.requestType ?? '',
     clients: (i) => clientNames(i.clientIds),
     owner: (i) => i.owner?.name ?? '',
     status: (i) => i.status,
@@ -246,6 +256,7 @@ export default function IncidentsPage() {
     setDescription(''); setDescKey((k) => k + 1)
     setTitle(''); setNewClientIds([]); setNewProjectIds([]); setNewStakeholders([]); setClientSearch(''); setProjectSearch('')
     setNewOwners([]); setPriority('medium'); setImpact('medium'); setDeadline(''); setTemplateId('')
+    setRequestType(''); setCategories([]); setChannel(''); setRequesterId('')
     setShowAdd(true)
   }
 
@@ -316,9 +327,13 @@ export default function IncidentsPage() {
   }
 
   function handleCreate() {
-    if (!title.trim() || newClientIds.length === 0 || !newOwners[0]) return
+    if (!title.trim() || newClientIds.length === 0 || !newOwners[0] || !requestType) return
     const id = createIncident({
       title: title.trim(),
+      requestType,
+      categories,
+      channel: channel || undefined,
+      requesterContactId: requesterId || undefined,
       description: description.trim() || undefined,
       priority,
       impact,
@@ -392,8 +407,8 @@ export default function IncidentsPage() {
           {view === 'list' && <ColumnsMenu columns={COLUMNS} isVisible={isVisible} onToggle={toggleColumn} />}
           <FilterMenu
           toggles={[{ label: 'Só os meus', checked: onlyMine, onChange: setOnlyMine }]}
-            activeCount={statusFilter.length + priorityFilter.length + clientFilter.length + ownerFilter.length}
-            onClear={() => { setStatusFilter([]); setPriorityFilter([]); setClientFilter([]); setOwnerFilter([]) }}
+            activeCount={statusFilter.length + priorityFilter.length + typeFilter.length + clientFilter.length + ownerFilter.length}
+            onClear={() => { setStatusFilter([]); setPriorityFilter([]); setTypeFilter([]); setClientFilter([]); setOwnerFilter([]) }}
           >
             <Field label={t('incident.colClients')}>
               <MultiSelect
@@ -417,6 +432,14 @@ export default function IncidentsPage() {
                 onChange={setStatusFilter}
                 placeholder={t('incident.filterAllStatus')}
                 options={(['open', 'in_progress', 'waiting_on_client', 'resolved', 'closed'] as IncidentStatus[]).map((s) => ({ id: s, label: t(`incident.status_${s}`) }))}
+              />
+            </Field>
+            <Field label="Tipo">
+              <MultiSelect
+                values={typeFilter}
+                onChange={setTypeFilter}
+                placeholder="Todos os tipos"
+                options={[...REQUEST_TYPES.map((r) => ({ id: r.id as string, label: r.label })), { id: 'none', label: 'Sem tipo' }]}
               />
             </Field>
             <Field label={t('incident.colPriority')}>
@@ -474,6 +497,11 @@ export default function IncidentsPage() {
                 <th className="text-left px-4 py-2 font-medium" style={{ color: 'var(--text-tertiary)' }}>
                   <SortableHeader label={t('incident.colTitle')} field="title" sortField={sortField} sortDir={sortDir} onSort={toggleSort} />
                 </th>
+                {isVisible('requestType') && (
+                  <th className="text-left px-4 py-2 font-medium" style={{ color: 'var(--text-tertiary)' }}>
+                    <SortableHeader label="Tipo" field="requestType" sortField={sortField} sortDir={sortDir} onSort={toggleSort} />
+                  </th>
+                )}
                 {isVisible('clients') && (
                   <th className="text-left px-4 py-2 font-medium" style={{ color: 'var(--text-tertiary)' }}>
                     <SortableHeader label={t('incident.colClients')} field="clients" sortField={sortField} sortDir={sortDir} onSort={toggleSort} />
@@ -516,6 +544,12 @@ export default function IncidentsPage() {
                   <td className="px-4 py-3 font-medium" style={{ maxWidth: 260 }}>
                     <span className="block truncate" style={{ color: 'var(--text-primary)' }} title={i.title}>{i.title}</span>
                   </td>
+                  {isVisible('requestType') && (
+                    <td className="px-4 py-3 text-xs" style={{ color: i.requestType === 'evolucao' ? 'var(--color-info-text)' : 'var(--text-secondary)' }}>
+                      {i.requestType ? labelOf(REQUEST_TYPES, i.requestType) : '—'}
+                      {i.evolution && <span className="ml-1" title="Decisão do FDE registrada">✓</span>}
+                    </td>
+                  )}
                   {isVisible('clients') && (
                     <td className="px-4 py-3" style={{ color: 'var(--text-secondary)', maxWidth: 200 }}>
                       <span className="block truncate" title={clientNames(i.clientIds)}>{clientNames(i.clientIds)}</span>
@@ -550,7 +584,7 @@ export default function IncidentsPage() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setShowAdd(false)}>{t('actions.cancel')}</Button>
-            <Button onClick={handleCreate} disabled={!title.trim() || newClientIds.length === 0 || !newOwners[0]}>{t('actions.create')}</Button>
+            <Button onClick={handleCreate} disabled={!title.trim() || newClientIds.length === 0 || !newOwners[0] || !requestType}>{t('actions.create')}</Button>
           </>
         }
       >
@@ -563,9 +597,40 @@ export default function IncidentsPage() {
               </Select>
             </Field>
           )}
+          <Field label="Tipo da solicitação" required hint="Incidente e ajuste ficam na sustentação. Evolução vai para o FDE dono da conta avaliar um ciclo.">
+            <div className="flex gap-2">
+              {REQUEST_TYPES.map((rt) => (
+                <button
+                  key={rt.id}
+                  type="button"
+                  title={rt.hint}
+                  onClick={() => setRequestType(rt.id)}
+                  className="flex-1 py-1.5 text-xs font-medium rounded-[var(--radius-md)] border transition-colors"
+                  style={{
+                    borderColor: requestType === rt.id ? 'var(--text-primary)' : 'var(--border-default)',
+                    background: requestType === rt.id ? 'var(--text-primary)' : 'var(--surface-subtle)',
+                    color: requestType === rt.id ? 'var(--surface-page)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {rt.label}
+                </button>
+              ))}
+            </div>
+          </Field>
           <Field label={t('incident.colTitle')} required>
             <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Categorias">
+              <MultiSelect values={categories} onChange={setCategories} placeholder="Selecionar..." options={REQUEST_CATEGORIES.map((c) => ({ id: c, label: c }))} />
+            </Field>
+            <Field label="Canal de entrada">
+              <Select value={channel} onChange={(e) => setChannel(e.target.value as RequestChannel | '')}>
+                <option value="">Não informado</option>
+                {REQUEST_CHANNELS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </Select>
+            </Field>
+          </div>
           <Field label={t('incident.description')}>
             <RichTextInput key={descKey} initialMarkdown={description} onChange={setDescription} uploadScope="incident_new" minHeight={90} />
           </Field>
@@ -624,6 +689,16 @@ export default function IncidentsPage() {
                 ))
               )}
             </div>
+          </Field>
+          <Field label="Solicitante (contato do cliente)">
+            <SearchableSelect
+              value={requesterId}
+              onChange={setRequesterId}
+              options={stakeholderContacts.map((c) => ({ id: c.id, label: c.name, sublabel: c.role }))}
+              placeholder={newClientIds.length === 0 ? 'Escolha o cliente primeiro' : 'Selecionar contato...'}
+              emptyOptionLabel="Não informado"
+              disabled={newClientIds.length === 0}
+            />
           </Field>
           <Field label="Responsável" required>
             <OwnersField owners={newOwners.slice(0, 1)} onChange={(owners) => setNewOwners(owners.slice(-1))} teamMembers={directoryAsTeam} contacts={stakeholderContacts} newContactClientIds={newClientIds} max={1} />

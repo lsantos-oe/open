@@ -490,7 +490,7 @@ export default function TemplateEditorPage() {
       <div className="bg-[var(--surface-card)] rounded-[var(--radius-lg)] border border-[var(--border-default)] p-4 mb-6">
         <p className="text-xs font-semibold text-[var(--text-tertiary)] uppercase tracking-wide mb-2">Configurações do template</p>
         <div className="flex items-center gap-6 text-sm text-[var(--text-secondary)]">
-          <span>Tipo: <strong>{template.type === 'nova_conta' ? 'Nova Conta' : 'Novo Projeto'}</strong></span>
+          <span>Tipo: <strong>{({ nova_conta: 'Nova Conta', novo_projeto: 'Novo Projeto', frente: 'Frente (playbook OE)', diagnostico_conta: 'Diagnóstico de conta' } as Record<string, string>)[template.type] ?? template.type}</strong></span>
           <span>{phases.length} fases</span>
           <span>{phases.reduce((n, p) => n + p.entries.length, 0)} entradas</span>
         </div>

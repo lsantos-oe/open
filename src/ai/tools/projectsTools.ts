@@ -34,7 +34,7 @@ export const createProjectTool: AiTool = {
       clientIds: { type: 'array', items: { type: 'string' }, description: 'Ids dos clientes vinculados (obtidos via find_client) — um projeto pode ter mais de um' },
       clientNames: { type: 'array', items: { type: 'string' }, description: 'Nomes dos clientes vinculados, só pro resumo de confirmação' },
       pmName: { type: 'string', description: 'Nome do líder do projeto — precisa ser um usuário cadastrado no sistema' },
-      type: { type: 'string', enum: ['nova_conta', 'novo_projeto'] },
+      type: { type: 'string', enum: ['nova_conta', 'novo_projeto', 'frente', 'diagnostico_conta'] },
       language: { type: 'string', enum: ['pt', 'en', 'es'], description: 'Idioma do projeto, padrão pt' },
       blank: { type: 'boolean', description: 'true = projeto em branco: sem fases, tarefas nem cronograma (não aplica o template). Use quando o usuário pedir um projeto vazio/do zero.' },
     },
@@ -44,7 +44,7 @@ export const createProjectTool: AiTool = {
   describe(input) {
     const clientsText = Array.isArray(input.clientNames) && input.clientNames.length
       ? ` no(s) cliente(s) ${(input.clientNames as string[]).join(', ')}` : ''
-    return `Estou prestes a criar um novo projeto${clientsText}. O resultado final ficará assim: projeto "${input.name}" (${input.type === 'nova_conta' ? 'Nova Conta' : 'Novo Projeto'}), líder ${input.pmName}${input.blank ? ', em branco (sem fases nem tarefas)' : ''}. É basicamente isso?`
+    return `Estou prestes a criar um novo projeto${clientsText}. O resultado final ficará assim: projeto "${input.name}" (${({ nova_conta: 'Nova Conta', novo_projeto: 'Novo Projeto', frente: 'Frente', diagnostico_conta: 'Diagnóstico de conta' } as Record<string, string>)[input.type as string] ?? 'Novo Projeto'}), líder ${input.pmName}${input.blank ? ', em branco (sem fases nem tarefas)' : ''}. É basicamente isso?`
   },
   async execute(input) {
     const store = useAppStore.getState()
@@ -55,7 +55,7 @@ export const createProjectTool: AiTool = {
       clientIds: Array.isArray(input.clientIds) ? (input.clientIds as string[]) : [],
       pm: pmMember?.name ?? String(input.pmName),
       pmMemberId: pmMember?.userId,
-      type: (input.type as 'nova_conta' | 'novo_projeto') ?? 'novo_projeto',
+      type: (input.type as 'nova_conta' | 'novo_projeto' | 'frente' | 'diagnostico_conta') ?? 'novo_projeto',
       language: (input.language as 'pt' | 'en' | 'es') ?? 'pt',
       blank: input.blank === true,
     })

@@ -10,6 +10,7 @@ import EntryBoard, { BoardCard } from '@/components/plan/EntryBoard'
 import { StatusDot } from '@/components/ui/StatusDot'
 import { AvatarStack } from '@/components/ui/AvatarStack'
 import { Button } from '@/components/ui/Button'
+import { currentCycle } from '@/utils/playbook'
 
 const ENTRY_STATUS_COLOR: Record<EntryStatus, string> = {
   pending: 'var(--text-tertiary)',
@@ -33,7 +34,8 @@ function buildCards(phases: Phase[]): BoardCard[] {
     for (const e of ph.entries) {
       cards.push({ ...e, _phaseName: ph.name })
       for (const sub of e.subtasks) {
-        cards.push({ ...sub, _phaseName: ph.name })
+        // Subtarefa vive dentro da tarefa-mãe: herda o ciclo dela.
+        cards.push({ ...sub, cycleId: e.cycleId, _phaseName: ph.name })
       }
     }
   }
@@ -42,8 +44,12 @@ function buildCards(phases: Phase[]): BoardCard[] {
 
 export default function KanbanPage({ projectId }: { projectId: string }) {
   const { t } = useTranslation()
-  const { projects, updateEntryStatus, changeEntryDate } = useAppStore()
+  const { projects, updateEntryStatus, changeEntryDate, projectCycles } = useAppStore()
   const project = projects.find((p) => p.id === projectId)!
+  const cycles = useMemo(() => projectCycles.filter((c) => c.projectId === projectId).sort((a, b) => a.number - b.number), [projectCycles, projectId])
+  const current = useMemo(() => currentCycle(projectCycles, projectId), [projectCycles, projectId])
+  /** '' = todos, 'current' = ciclo atual, 'none' = sem ciclo, ou o id de um ciclo. */
+  const [filterCycle, setFilterCycle] = useState('')
 
   const [view, setView] = useState<'kanban' | 'table'>(() => (localStorage.getItem('pb-project-tasks-view') as 'kanban' | 'table') ?? 'kanban')
   const [filterResponsible, setFilterResponsible] = useState('')
@@ -69,9 +75,14 @@ export default function KanbanPage({ projectId }: { projectId: string }) {
     return allCards.filter((c) => {
       if (filterResponsible && !entryOwners(c).some((o) => o.name === filterResponsible)) return false
       if (filterStatus && c.status !== filterStatus) return false
+      if (filterCycle) {
+        const want = filterCycle === 'current' ? current?.id : filterCycle === 'none' ? undefined : filterCycle
+        if (filterCycle === 'current' && !current) return false
+        if ((c.cycleId ?? undefined) !== want) return false
+      }
       return true
     })
-  }, [allCards, filterResponsible, filterStatus])
+  }, [allCards, filterResponsible, filterStatus, filterCycle, current])
 
   const editPhaseId = editCard ? project.phases.find((ph) => ph.entries.some((e) => e.id === editCard.id || e.subtasks.some((s) => s.id === editCard.id)))?.id : undefined
 
@@ -96,6 +107,15 @@ export default function KanbanPage({ projectId }: { projectId: string }) {
             <option value="">{t('tasks.filterMember')}</option>
             {allResponsibles.map((name) => <option key={name} value={name}>{name}</option>)}
           </Select>
+
+          {cycles.length > 0 && (
+            <Select value={filterCycle} onChange={(e) => setFilterCycle(e.target.value)} className="!py-1.5">
+              <option value="">Todos os ciclos</option>
+              <option value="current">Ciclo atual{current ? ` (Ciclo ${current.number})` : ''}</option>
+              {cycles.map((c) => <option key={c.id} value={c.id}>Ciclo {c.number}</option>)}
+              <option value="none">Sem ciclo (próximo ciclo)</option>
+            </Select>
+          )}
 
           <Button size="sm" className="ml-auto" onClick={() => setNewTaskStatus('pending')}>{t('plan.addTask')}</Button>
         </div>

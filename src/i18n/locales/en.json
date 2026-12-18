@@ -98,6 +98,8 @@
     "status": "Status",
     "nova_conta": "New Account",
     "novo_projeto": "New Project",
+    "frente": "Front (OE playbook)",
+    "diagnostico_conta": "Account diagnosis",
     "backlog": "Backlog / Future",
     "planning": "Planning",
     "in_progress": "In Progress",

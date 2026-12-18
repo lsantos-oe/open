@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/Button'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { MultiSelect } from '@/components/ui/MultiSelect'
 import { entryClientIds } from '@/utils/entryClients'
+import { addWorkdays, parseHolidays, toISODate } from '@/utils/businessDays'
+import { parseISO } from 'date-fns'
 import { CopyLinkButton } from '@/components/ui/CopyLinkButton'
 import { EntityAttachments } from '@/components/ui/EntityAttachments'
 import { CheckCircleIcon, FlagIcon, CalendarIcon, ExternalLinkIcon } from '@/components/ui/icons'
@@ -70,6 +72,10 @@ type Form = {
   links: Link[]
   hiddenFromPlan: boolean
   isDocumentation: boolean
+  /** Ciclo (sprint) do projeto. '' = sem ciclo. */
+  cycleId: string
+  /** Entrada num ciclo em andamento: ajuste do escopo contratado, por decisão do FDE (R12). */
+  scopeAdjustment: boolean
 }
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -109,6 +115,8 @@ function emptyForm(
     links: [],
     hiddenFromPlan: false,
     isDocumentation: false,
+    cycleId: '',
+    scopeAdjustment: false,
   }
 }
 
@@ -147,6 +155,8 @@ function entryToForm(entry: Entry, projectId: string, phaseId: string): Form {
     durationHours: entry.durationHours ?? 1,
     dependsOn: [...entry.dependsOn],
     linkedParentId: entry.parentEntryId ?? '',
+    cycleId: entry.cycleId ?? '',
+    scopeAdjustment: false,
     subtaskOf: '',
     links: entry.links.map((l) => ({ ...l })),
     hiddenFromPlan: entry.hiddenFromPlan ?? false,
@@ -203,6 +213,7 @@ export default function EntryModal({
     projects, clients, contacts, teamDirectory,
     addEntry, addUnassignedEntry, addSubtask, updateEntry, deleteEntry, moveEntryToPhase, moveEntryToUnassignedPhase,
     addStandaloneTask, updateStandaloneTask, deleteStandaloneTask, changeStandaloneTaskDate, cancelTasks,
+    projectCycles, settings,
   } = useAppStore()
   const { addToast } = useToastStore()
   const navigate = useNavigate()
@@ -464,6 +475,7 @@ export default function EntryModal({
       links: form.links,
       hiddenFromPlan: form.hiddenFromPlan || undefined,
       isDocumentation: (form.type === 'task' && form.isDocumentation) || undefined,
+      cycleId: form.cycleId || undefined,
     }
   }
 
@@ -491,7 +503,36 @@ export default function EntryModal({
   // ── save / delete ─────────────────────────────────────────────────────────
 
   const phaseRequired = !!form.projectId && !form.hiddenFromPlan
-  const canSave = !!form.name.trim() && (!phaseRequired || !!form.phaseId) && form.owners.some((o) => o.kind === 'executor')
+
+  // ── ciclo (playbook de OE): a tarefa começa e termina dentro da janela do ciclo ──
+  const projectCycleOptions = useMemo(
+    () => projectCycles.filter((c) => c.projectId === form.projectId && (c.status !== 'closed' || c.id === form.cycleId)).sort((a, b) => a.number - b.number),
+    [projectCycles, form.projectId, form.cycleId],
+  )
+  const selectedCycle = projectCycles.find((c) => c.id === form.cycleId)
+  const cycleError = useMemo(() => {
+    if (!selectedCycle || !form.projectId) return ''
+    let from: string | undefined
+    let to: string | undefined
+    if (form.type === 'task') {
+      from = form.plannedStart || undefined
+      to = form.plannedStart
+        ? toISODate(addWorkdays(parseISO(form.plannedStart), Math.max(1, form.durationDays) - 1, parseHolidays(settings.holidays), settings.workdays))
+        : undefined
+    } else {
+      from = form.plannedDate || undefined
+      to = form.plannedDate || undefined
+    }
+    if ((from && from < selectedCycle.startDate) || (to && to > selectedCycle.endDate)) {
+      return `A tarefa precisa começar e terminar dentro do Ciclo ${selectedCycle.number} (${selectedCycle.startDate.split('-').reverse().join('/')} a ${selectedCycle.endDate.split('-').reverse().join('/')}).`
+    }
+    return ''
+  }, [selectedCycle, form.projectId, form.type, form.plannedStart, form.durationDays, form.plannedDate, settings.holidays, settings.workdays])
+  // Pedido novo num ciclo em andamento só entra como ajuste do escopo contratado (R12).
+  const enteringRunningCycle = !!selectedCycle && selectedCycle.status === 'in_progress' && (mode === 'create' || entry?.cycleId !== selectedCycle.id)
+  const cycleBlocked = !!cycleError || (enteringRunningCycle && !form.scopeAdjustment)
+
+  const canSave = !!form.name.trim() && (!phaseRequired || !!form.phaseId) && form.owners.some((o) => o.kind === 'executor') && !cycleBlocked
 
   function handleSaveCreate() {
     if (!canSave) return
@@ -581,6 +622,7 @@ export default function EntryModal({
         links: form.links,
         hiddenFromPlan: form.hiddenFromPlan || undefined,
         isDocumentation: (form.type === 'task' && form.isDocumentation) || undefined,
+        cycleId: form.cycleId || undefined,
       })
       if (form.type === 'task') {
         if (form.plannedStart && form.plannedStart !== (entry.plannedStart ?? ''))
@@ -847,6 +889,25 @@ export default function EntryModal({
               {visiblePhases.map((ph) => <option key={ph.id} value={ph.id}>{ph.name}</option>)}
             </Select>
             {phaseChanged && <p className="text-xs mt-1" style={{ color: 'var(--text-tertiary)' }}>↳ {t('entry.moveToPhase', { phase: visiblePhases.find((p) => p.id === form.phaseId)?.name ?? t('entry.noPhase' as any) })}</p>}
+          </Field>
+        )}
+        {!!form.projectId && !isSubtask && projectCycleOptions.length > 0 && (
+          <Field label="Ciclo" hint="Ciclo do playbook (janela de dias úteis). A tarefa precisa começar e terminar dentro dele.">
+            <Select value={form.cycleId} onChange={(e) => setForm((f) => ({ ...f, cycleId: e.target.value, scopeAdjustment: false }))}>
+              <option value="">Sem ciclo (próximo ciclo)</option>
+              {projectCycleOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  Ciclo {c.number} · {c.startDate.split('-').reverse().join('/')} a {c.endDate.split('-').reverse().join('/')}{c.status === 'in_progress' ? ' (em andamento)' : ''}
+                </option>
+              ))}
+            </Select>
+            {cycleError && <p className="text-xs mt-1" style={{ color: 'var(--color-danger-text)' }}>{cycleError}</p>}
+            {enteringRunningCycle && (
+              <label className="flex items-start gap-1.5 text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
+                <input type="checkbox" className="mt-0.5" checked={form.scopeAdjustment} onChange={(e) => setForm((f) => ({ ...f, scopeAdjustment: e.target.checked }))} />
+                É ajuste do escopo contratado, por decisão do FDE. Pedido novo fica sem ciclo, para o próximo.
+              </label>
+            )}
           </Field>
         )}
         <Field label={t('entry.riskFlag')}>
