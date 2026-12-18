@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import DocField from '@/components/editor/DocField'
 import { TagInput } from './TagInput'
+import { DOC_TAG_SUGGESTIONS } from '@/utils/playbook'
 import { AUDIENCE_LABEL, DocAudience, DocItem } from '@/utils/documentation'
 
 interface Props {
@@ -74,7 +75,7 @@ export function DocTextModal({ item, suggestions, onClose, onSaveMeta }: Props) 
               </button>
             ))}
           </div>
-          <div className="flex-1 min-w-[240px]"><TagInput value={tags} onChange={setTags} suggestions={suggestions} /></div>
+          <div className="flex-1 min-w-[240px]"><TagInput value={tags} onChange={setTags} suggestions={[...DOC_TAG_SUGGESTIONS, ...suggestions.filter(s => !DOC_TAG_SUGGESTIONS.includes(s))]} /></div>
         </div>
         <DocField kind="documentation.body" target={{ id: item.itemId! }} value={item.body} compact={false} minHeight={320} />
       </div>

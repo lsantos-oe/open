@@ -13,6 +13,7 @@ import type {
   Client, ClientContact, ClientCsAssignment, ClientStatus,
   Incident, IncidentStatus, Probability, Impact,
   PhaseStatusInfo, PhaseHealth, PhaseSituation, PhaseSide, ReportModel,
+  ServiceFormat, ClientSlot, ModelSituation, CycleDaysChange, RequestType, RequestChannel, IncidentEvolution, ProjectCycle,
 } from '@/types'
 
 import type {
@@ -139,6 +140,7 @@ function dbEntryToStore(row: DbEntry, comments: DbComment[]): Entry {
     owners,
     hiddenFromPlan: row.hidden_from_plan ?? undefined,
     isDocumentation: row.is_documentation || undefined,
+    cycleId: row.cycle_id ?? undefined,
     order: row.order ?? 0,
     parentEntryId: row.parent_entry_id ?? undefined,
     comments: entryComments,
@@ -501,6 +503,7 @@ function storeEntryToDb(entry: Entry, phaseId: string | null, projectId: string 
     owners: entry.owners && entry.owners.length > 0 ? entry.owners : null,
     hidden_from_plan: entry.hiddenFromPlan ?? null,
     is_documentation: entry.isDocumentation ?? false,
+    cycle_id: entry.cycleId ?? null,
     created_at: now,
     created_by: userId,
     updated_at: now,
@@ -688,6 +691,15 @@ export function dbClientToStore(row: DbClient, csHistory: DbClientCsAssignment[]
       .sort((a, b) => a.assignedAt.localeCompare(b.assignedAt)),
     createdAt: row.created_at ?? new Date().toISOString(),
     archived: row.archived ?? false,
+    fdeOwnerId: row.fde_owner_id ?? undefined,
+    fdeOperatorIds: row.fde_operator_ids ?? [],
+    squadId: row.squad_id ?? undefined,
+    serviceFormat: (row.service_format as ServiceFormat | null) ?? undefined,
+    slot: (row.slot as ClientSlot | null) ?? undefined,
+    modelSituation: (row.model_situation as ModelSituation | null) ?? 'fora_modelo',
+    cycleDays: row.cycle_days ?? 20,
+    cycleDaysChanged: (row.cycle_days_changed as CycleDaysChange | null) ?? undefined,
+    wauTarget: row.wau_target != null ? Number(row.wau_target) : 65,
   }
 }
 
@@ -703,6 +715,14 @@ export function storeClientToDb(c: Client, userId: string): DbClient {
     created_at: new Date().toISOString(),
     created_by: userId,
     archived: c.archived ?? false,
+    fde_owner_id: c.fdeOwnerId ?? null,
+    fde_operator_ids: c.fdeOperatorIds ?? [],
+    squad_id: c.squadId ?? null,
+    service_format: c.serviceFormat ?? null,
+    slot: c.slot ?? null,
+    model_situation: c.modelSituation ?? 'fora_modelo',
+    cycle_days: c.cycleDays ?? 20,
+    wau_target: c.wauTarget ?? 65,
   }
 }
 
@@ -747,6 +767,11 @@ export function dbIncidentToStore(data: DbIncidentFull): Incident {
   const { incident, clientLinks, projectLinks, stakeholders, entries, comments, openPoints, history, diaryComments } = data
   return {
     id: incident.id,
+    requestType: (incident.request_type as RequestType | null) ?? undefined,
+    categories: incident.categories ?? [],
+    channel: (incident.channel as RequestChannel | null) ?? undefined,
+    requesterContactId: incident.requester_contact_id ?? undefined,
+    evolution: (incident.evolution as IncidentEvolution | null) ?? undefined,
     title: incident.title,
     description: incident.description ?? undefined,
     owner: incident.owner ? (incident.owner as EntryOwner) : undefined,
@@ -786,5 +811,33 @@ export function storeIncidentToDb(incident: Incident, userId: string): DbInciden
     created_by: userId,
     updated_at: new Date().toISOString(),
     updated_by: userId,
+    request_type: incident.requestType ?? null,
+    categories: incident.categories ?? [],
+    channel: incident.channel ?? null,
+    requester_contact_id: incident.requesterContactId ?? null,
+    evolution: incident.evolution ?? null,
+  }
+}
+
+// ─── Ciclos (playbook de OE) ───────────────────────────────────────────────
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function dbCycleToStore(r: any): ProjectCycle {
+  return {
+    id: r.id,
+    projectId: r.project_id,
+    number: r.number,
+    startDate: r.start_date,
+    endDate: r.end_date,
+    status: r.status,
+    planAcceptedAt: r.plan_accepted_at ?? undefined,
+    planAcceptedBy: r.plan_accepted_by ?? undefined,
+    billed: r.billed ?? undefined,
+    allocation: r.allocation ?? undefined,
+    contractRef: r.contract_ref ?? undefined,
+    outcome: r.outcome ?? undefined,
+    clientDecision: r.client_decision ?? undefined,
+    closingNote: r.closing_note ?? undefined,
+    closedAt: r.closed_at ?? undefined,
   }
 }

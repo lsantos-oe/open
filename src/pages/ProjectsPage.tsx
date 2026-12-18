@@ -145,7 +145,7 @@ function FilterBar({ filters, setFilters, clients, pms, toggles }: FilterBarProp
       </Field>
 
       <Field label={t('portfolio.colType')}>
-        <ViewToggle value={filters.type} onChange={(v) => setFilters({ ...filters, type: v })} options={([['', t('project.filterAll')], ['nova_conta', t('project.nova_conta')], ['novo_projeto', t('project.novo_projeto')]] as [string, string][]).map(([value, label]) => ({ value, label }))} />
+        <ViewToggle value={filters.type} onChange={(v) => setFilters({ ...filters, type: v })} options={([['', t('project.filterAll')], ['nova_conta', t('project.nova_conta')], ['novo_projeto', t('project.novo_projeto')], ['frente', t('project.frente')], ['diagnostico_conta', t('project.diagnostico_conta')]] as [string, string][]).map(([value, label]) => ({ value, label }))} />
       </Field>
 
       <Field label={t('portfolio.colDev')}>
@@ -434,6 +434,9 @@ function NewProjectModal({ open, onClose, clients, teamMembers, templates, onCre
 
   function toggleClient(id: string) {
     setClientIds((prev) => prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id])
+    // Playbook de OE: o FDE do projeto vem pré-preenchido com o FDE dono da conta (pode mudar).
+    const fde = clients.find((c) => c.id === id)?.fdeOwnerId
+    if (!pmMemberId && fde && !clientIds.includes(id)) setPmMemberId(fde)
   }
 
   function commitNewClient() {
@@ -505,7 +508,7 @@ function NewProjectModal({ open, onClose, clients, teamMembers, templates, onCre
                 >
                   <div className="flex items-start gap-3">
                     <div className={`w-8 h-8 rounded-[var(--radius-lg)] flex items-center justify-center text-sm shrink-0 ${isActive ? 'bg-[var(--text-primary)] text-[var(--surface-page)]' : 'bg-[var(--surface-subtle)] text-[var(--text-tertiary)]'}`}>
-                      {tpl.type === 'nova_conta' ? '🏢' : '🔧'}
+                      {({ nova_conta: '🏢', novo_projeto: '🔧', frente: '🎯', diagnostico_conta: '🔍' } as Record<ProjectType, string>)[tpl.type] ?? '🔧'}
                     </div>
                     <div>
                       <p className={`font-semibold text-sm ${isActive ? 'text-[var(--text-secondary)]' : 'text-[var(--text-secondary)]'}`}>
@@ -550,7 +553,7 @@ function NewProjectModal({ open, onClose, clients, teamMembers, templates, onCre
           {blank && (
             <div className="mt-3 flex items-center gap-2 text-xs text-[var(--text-secondary)]">
               <span>{t('project.blankTypeLabel')}</span>
-              {(['nova_conta', 'novo_projeto'] as ProjectType[]).map((ty) => (
+              {(['nova_conta', 'novo_projeto', 'frente', 'diagnostico_conta'] as ProjectType[]).map((ty) => (
                 <button
                   key={ty}
                   type="button"

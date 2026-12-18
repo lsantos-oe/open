@@ -12,6 +12,7 @@ import { Input, Field, Select } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import CountrySelect from '@/components/ui/CountrySelect'
 import OwnersField from '@/components/plan/OwnersField'
+import PlaybookAccountSection from '@/components/clients/PlaybookAccountSection'
 import { AnchorNav } from '@/components/ui/AnchorNav'
 import {
   RocketIcon, RefreshIcon, PinIcon, WarningIcon, ClockIcon,
@@ -257,6 +258,8 @@ export default function ClientDetailPage() {
             <Field label="Owner">
               <OwnersField owners={client.owners} onChange={(owners) => updateClient(client.id, { owners })} teamMembers={directoryAsTeam} />
             </Field>
+
+            <PlaybookAccountSection client={client} />
 
             <Field label="Link no Ploomes">
               {editingLink ? (

@@ -1,5 +1,5 @@
 import type {
-  AppLanguage, Client, ClientStatus, Entry, EntryOwner, EntryStatus, Incident, IncidentStatus, Probability, Project, ProjectStatus, RiskFlag, TeamMember,
+  AppLanguage, Client, ClientStatus, Entry, EntryOwner, EntryStatus, Incident, IncidentStatus, Probability, Project, ProjectStatus, ProjectType, RiskFlag, TeamMember,
 } from '@/types'
 import type { StagingClientRow, StagingIncidentRow, StagingProjectRow, StagingTaskRow } from './importStaging'
 import { fold } from './importStaging'
@@ -77,7 +77,7 @@ export interface ImportDeps {
   defaultLanguage: AppLanguage
   createClient: (d: { name: string; country?: string; ploomesLink?: string; notes?: string; status?: ClientStatus; owners?: EntryOwner[] }) => string
   updateClient: (id: string, patch: Partial<Client>) => void
-  createProject: (d: { name: string; type: 'nova_conta' | 'novo_projeto'; pm: string; pmMemberId?: string; language: AppLanguage; clientIds: string[] }) => string
+  createProject: (d: { name: string; type: ProjectType; pm: string; pmMemberId?: string; language: AppLanguage; clientIds: string[] }) => string
   updateProject: (id: string, patch: Partial<Project>) => void
   createIncident: (d: { title: string; description?: string; owner?: EntryOwner; priority: Probability; impact: Probability; deadline?: string; clientIds?: string[]; projectIds?: string[] }) => string
   updateIncident: (id: string, patch: Partial<Incident>) => void

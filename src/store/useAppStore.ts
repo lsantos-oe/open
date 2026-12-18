@@ -15,10 +15,11 @@ import {
   OpenPoint, MeetingLog, MeetingItem, HistoryEntry, HistoryEventType, DiaryComment, FileAttachment,
   Client, ClientContact, ClientGroup, ClientCsAssignment, ClientStatus,
   Incident, IncidentStatus, EntryOwner, ReportLink, CancelledTask, PhaseStatusInfo, ReportModel,
+  Squad, ProjectCycle, ProjectContact, IncidentTimeLog, IncidentEvolution, RequestType, RequestChannel,
 } from '@/types'
 import { applyDateChange } from '@/utils/dateEngine'
 import { applyIsCritical } from '@/utils/criticalPath'
-import { workdaysBetween, parseHolidays } from '@/utils/businessDays'
+import { workdaysBetween, parseHolidays, addWorkdays, toISODate } from '@/utils/businessDays'
 import { DOC_FIELDS, DocFieldKind, docIdFor } from '@/utils/docFields'
 import { applyAutoStatus, computeBaselineFields } from '@/utils/statusCalc'
 import { parseISO } from 'date-fns'
@@ -42,8 +43,9 @@ import {
   dbIncidentToStore,
   storeIncidentToDb,
   dbEntryToStorePartial,
+  dbCycleToStore,
 } from '@/utils/dbConversions'
-import type { DbProjectFull, DbProfile, DbInvitedUser, DbNotification, DbComment, DbEntry, UserRole } from '@/types/database'
+import type { DbProjectFull, DbProfile, DbInvitedUser, DbNotification, DbComment, DbEntry, UserRole, UserFunction } from '@/types/database'
 import type { DbIncidentFull } from '@/utils/dbConversions'
 
 export type DiaryScope = { type: 'project'; id: string } | { type: 'incident'; id: string }
@@ -61,8 +63,67 @@ export interface DocFieldRef {
 export type CommentScope = { type: 'project'; projectId: string } | { type: 'incident'; incidentId: string } | { type: 'standalone' }
 
 const TEMPLATES_VERSION = 2
+/** Fase onde ficam os marcos e tarefas de rito de cada ciclo (plano aprovado, documento de avanço, fechamento). */
+export const CYCLE_PHASE_NAME = 'Ciclos'
 
 // ─── default templates ───────────────────────────────────────────────────────
+
+const tplEntry = (id: string, type: 'task' | 'milestone' | 'meeting', name: string, order: number, extra: Partial<ProjectTemplate['phases'][number]['entries'][number]> = {}) =>
+  ({ id, type, name, responsible: 'FDE', dependsOn: [], order, subtasks: [], ...(type === 'task' ? { durationDays: 2 } : {}), ...extra })
+
+/** Templates do playbook de OE (dez/2026). Sem nameKey: ficam em português, como o playbook. */
+const PLAYBOOK_TEMPLATES: ProjectTemplate[] = [
+  {
+    id: 'frente',
+    name: 'Frente (playbook OE)',
+    type: 'frente',
+    phases: [
+      {
+        id: 'fr-p1', name: 'Diagnóstico', order: 0,
+        entries: [
+          tplEntry('fr-e1', 'task', 'Problema com evidência (onde a operação perde, com número)', 0, { durationDays: 3 }),
+          tplEntry('fr-e2', 'task', 'Indicadores de valor (1 a 3, com linha de base e alvo)', 1, { dependsOn: ['fr-e1'] }),
+          tplEntry('fr-e3', 'task', 'Escopo item a item e critério de pronto', 2, { dependsOn: ['fr-e1'], durationDays: 3 }),
+          tplEntry('fr-e4', 'task', 'Avaliadores: patrocinador e champions', 3),
+          tplEntry('fr-e5', 'milestone', 'Aceite do cliente (problema, indicadores, escopo e avaliadores)', 4, { dependsOn: ['fr-e2', 'fr-e3', 'fr-e4'] }),
+        ],
+      },
+      {
+        id: 'fr-p2', name: 'Construção', order: 1,
+        entries: [
+          tplEntry('fr-e6', 'task', 'Configuração e automações', 0, { responsible: 'FDE Operador', dependsOn: ['fr-e5'], durationDays: 5 }),
+          tplEntry('fr-e7', 'task', 'Testes', 1, { responsible: 'FDE Operador', dependsOn: ['fr-e6'], durationDays: 2 }),
+          tplEntry('fr-e8', 'task', 'Treinamento dos usuários-chave', 2, { dependsOn: ['fr-e7'] }),
+          tplEntry('fr-e9', 'task', 'Documentação da conta', 3, { isDocumentation: true, responsible: 'FDE Operador', dependsOn: ['fr-e7'] }),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'diagnostico_conta',
+    name: 'Diagnóstico de conta (conta herdada)',
+    type: 'diagnostico_conta',
+    phases: [
+      {
+        id: 'dc-p1', name: 'As cinco perguntas', order: 0,
+        entries: [
+          tplEntry('dc-e1', 'task', 'O que existe: configurado, integrado, em uso e documentado', 0, { durationDays: 3 }),
+          tplEntry('dc-e2', 'task', 'O que foi combinado: contrato, escopos abertos, propostas, o que é cobrado', 1),
+          tplEntry('dc-e3', 'task', 'Como a conta está: uso, incidentes, satisfação e riscos', 2),
+          tplEntry('dc-e4', 'task', 'Quem decide: patrocinador, pontos focais e quem aprova escopo', 3, { durationDays: 1 }),
+          tplEntry('dc-e5', 'task', 'Onde está o próximo ganho: oportunidades para um primeiro ciclo', 4, { dependsOn: ['dc-e1', 'dc-e2', 'dc-e3', 'dc-e4'] }),
+        ],
+      },
+      {
+        id: 'dc-p2', name: 'Saídas', order: 1,
+        entries: [
+          tplEntry('dc-e6', 'task', 'Primeira versão da documentação da conta', 0, { isDocumentation: true, dependsOn: ['dc-e1'], durationDays: 3 }),
+          tplEntry('dc-e7', 'milestone', 'Proposta de formato de atendimento', 1, { dependsOn: ['dc-e5'] }),
+        ],
+      },
+    ],
+  },
+]
 
 const DEFAULT_TEMPLATES: ProjectTemplate[] = [
   {
@@ -136,6 +197,7 @@ const DEFAULT_TEMPLATES: ProjectTemplate[] = [
       },
     ],
   },
+  ...PLAYBOOK_TEMPLATES,
 ]
 
 // ─── store interface ─────────────────────────────────────────────────────────
@@ -159,6 +221,11 @@ interface AppStore {
   clientGroups: ClientGroup[]
   incidents: Incident[]
   incidentsLoading: boolean
+  // Playbook de OE
+  squads: Squad[]
+  projectCycles: ProjectCycle[]
+  projectContacts: ProjectContact[]
+  incidentTimeLogs: IncidentTimeLog[]
 
   // Load / archive
   loadProjects: () => Promise<void>
@@ -173,6 +240,23 @@ interface AppStore {
   archiveClient: (id: string) => Promise<void>
   unarchiveClient: (id: string) => Promise<void>
   loadIncidents: () => Promise<void>
+  /** Squads, ciclos, sponsors/champions, horas de sustentação e templates do banco (playbook de OE). */
+  loadPlaybook: () => Promise<void>
+  loadTemplates: () => Promise<void>
+  createSquad: (name: string) => Promise<void>
+  deleteSquad: (id: string) => Promise<void>
+  updateProfileFunctions: (id: string, functions: UserFunction[]) => Promise<void>
+  /** Abre um ciclo no projeto: janela de N dias úteis (N = duração do ciclo da conta) a partir de startDate,
+   *  com os marcos e tarefas de rito do ciclo. Devolve o id do ciclo. */
+  createCycle: (projectId: string, startDate: string) => string
+  updateCycle: (id: string, patch: Partial<ProjectCycle>) => Promise<boolean>
+  deleteCycle: (id: string) => void
+  setProjectContact: (contact: ProjectContact) => void
+  removeProjectContact: (projectId: string, contactId: string) => void
+  addTimeLog: (log: Omit<IncidentTimeLog, 'id' | 'createdAt'>) => void
+  deleteTimeLog: (id: string) => void
+  /** Botão Evoluir: registra a decisão do FDE e, em "projeto novo", cria o projeto (tipo frente) ligado à solicitação. */
+  evolveIncident: (incidentId: string, evolution: Omit<IncidentEvolution, 'at' | 'byId'>, newProject?: { name: string; pm: string; pmMemberId?: string }) => string | undefined
 
   // Users (Base de usuários)
   inviteUser: (data: { email: string; name?: string; role: UserRole }) => Promise<void>
@@ -217,6 +301,7 @@ interface AppStore {
 
   // Incidents (Sustentação)
   createIncident: (data: { title: string; description?: string; owner?: EntryOwner; priority: 'low' | 'medium' | 'high'; impact: 'low' | 'medium' | 'high'; deadline?: string; clientIds?: string[]; projectIds?: string[]
+    requestType?: RequestType; categories?: string[]; channel?: RequestChannel; requesterContactId?: string
     /** Cria junto a tarefa-espelho da resolução (mesmo prazo e responsável; sem responsável, quem está criando). */
     mirrorTask?: boolean }) => string
   updateIncident: (id: string, patch: Partial<Incident>) => void
@@ -720,6 +805,14 @@ async function dbSyncRisk(projectId: string, risk: Risk, userId: string): Promis
   if (error) throw new Error(error.message)
 }
 
+/** Grava um template no banco (compartilhado pelo time). Sem a tabela (migração não aplicada), fica só local. */
+function saveTemplateRow(kind: 'project' | 'incident', data: ProjectTemplate | IncidentTemplate): void {
+  sync(async () => {
+    const { error } = await supabase.from('app_templates').upsert({ id: data.id, kind, data, updated_by: getUserId(), updated_at: new Date().toISOString() })
+    if (error && !/app_templates/.test(error.message)) throw new Error(error.message)
+  })
+}
+
 async function syncGlobalSettings(settings: AppSettings, userId: string): Promise<void> {
   const value = {
     holidays: settings.holidays,
@@ -757,6 +850,10 @@ export const useAppStore = create<AppStore>()(
       clientGroups: [],
       incidents: [],
       incidentsLoading: false,
+      squads: [],
+      projectCycles: [],
+      projectContacts: [],
+      incidentTimeLogs: [],
       standaloneTasks: [],
       standaloneTasksLoaded: false,
       cancelledTasks: [],
@@ -2957,6 +3054,7 @@ export const useAppStore = create<AppStore>()(
             templates: s.settings.templates.map((t) => (t.id === template.id ? template : t)),
           },
         }))
+        saveTemplateRow('project', template)
       },
 
       createIncidentTemplate(data) {
@@ -2964,6 +3062,7 @@ export const useAppStore = create<AppStore>()(
         set((s) => ({
           settings: { ...s.settings, incidentTemplates: [...s.settings.incidentTemplates, { ...data, id }] },
         }))
+        saveTemplateRow('incident', { ...data, id })
         return id
       },
 
@@ -2974,12 +3073,17 @@ export const useAppStore = create<AppStore>()(
             incidentTemplates: s.settings.incidentTemplates.map((t) => (t.id === template.id ? template : t)),
           },
         }))
+        saveTemplateRow('incident', template)
       },
 
       deleteIncidentTemplate(id) {
         set((s) => ({
           settings: { ...s.settings, incidentTemplates: s.settings.incidentTemplates.filter((t) => t.id !== id) },
         }))
+        sync(async () => {
+          const { error } = await supabase.from('app_templates').delete().eq('id', id)
+          if (error) throw new Error(error.message)
+        })
       },
 
       addHoliday(date, name) {
@@ -3415,6 +3519,10 @@ export const useAppStore = create<AppStore>()(
           owners: data.owners ?? [],
           csHistory: [],
           createdAt: now,
+          fdeOperatorIds: [],
+          modelSituation: 'fora_modelo',
+          cycleDays: 20,
+          wauTarget: 65,
         }
         set((s) => ({ clients: [...s.clients, newClient] }))
         sync(async () => {
@@ -3445,6 +3553,15 @@ export const useAppStore = create<AppStore>()(
           if (patch.notes !== undefined) fields.notes = patch.notes
           if (patch.status !== undefined) fields.status = patch.status
           if (patch.owners !== undefined) fields.owners = patch.owners.length > 0 ? patch.owners : null
+          if ('fdeOwnerId' in patch) fields.fde_owner_id = patch.fdeOwnerId ?? null
+          if (patch.fdeOperatorIds !== undefined) fields.fde_operator_ids = patch.fdeOperatorIds
+          if ('squadId' in patch) fields.squad_id = patch.squadId ?? null
+          if ('serviceFormat' in patch) fields.service_format = patch.serviceFormat ?? null
+          if ('slot' in patch) fields.slot = patch.slot ?? null
+          if (patch.modelSituation !== undefined) fields.model_situation = patch.modelSituation
+          if (patch.cycleDays !== undefined) fields.cycle_days = patch.cycleDays
+          if (patch.cycleDaysChanged !== undefined) fields.cycle_days_changed = patch.cycleDaysChanged
+          if (patch.wauTarget !== undefined) fields.wau_target = patch.wauTarget
           if (Object.keys(fields).length === 0) return
           const { error } = await supabase.from('clients').update(fields).eq('id', id)
           if (error) throw new Error(error.message)
@@ -3682,6 +3799,269 @@ export const useAppStore = create<AppStore>()(
         }, () => set({ clients: prev }))
       },
 
+      // ── Playbook de OE ─────────────────────────────────────────────────────
+
+      async loadPlaybook() {
+        // Cada leitura falha sozinha (ex.: migração ainda não aplicada) sem derrubar as outras.
+        const [sq, cy, pc, tl] = await Promise.all([
+          supabase.from('squads').select('*').order('name'),
+          supabase.from('project_cycles').select('*').order('number'),
+          supabase.from('project_contacts').select('*'),
+          supabase.from('incident_time_logs').select('*').order('date', { ascending: false }),
+        ])
+        set({
+          squads: (sq.data ?? []).map((r) => ({ id: r.id, name: r.name })),
+          projectCycles: (cy.data ?? []).map(dbCycleToStore),
+          projectContacts: (pc.data ?? []).map((r) => ({ projectId: r.project_id, contactId: r.contact_id, role: r.role, receivesSurvey: r.receives_survey })),
+          incidentTimeLogs: (tl.data ?? []).map((r) => ({
+            id: r.id, incidentId: r.incident_id, userId: r.user_id ?? undefined, date: r.date, hours: Number(r.hours), note: r.note ?? undefined, createdAt: r.created_at,
+          })),
+        })
+        await get().loadTemplates()
+      },
+
+      async loadTemplates() {
+        const { data, error } = await supabase.from('app_templates').select('*')
+        if (error) return // tabela ainda não existe: segue com os templates locais
+        const rows = data ?? []
+        const userId = getUserId()
+        const local = get().settings
+        const projectRows = rows.filter((r) => r.kind === 'project').map((r) => r.data as ProjectTemplate)
+        const incidentRows = rows.filter((r) => r.kind === 'incident').map((r) => r.data as IncidentTemplate)
+        // Primeira vez: o banco recebe os templates deste navegador (com as edições locais). Depois, o banco manda.
+        let templates = projectRows.length > 0 ? projectRows : local.templates
+        // Tipos novos (frente, diagnóstico de conta) entram com o template padrão se ainda não houver.
+        const missing = DEFAULT_TEMPLATES.filter((d) => !templates.some((t) => t.type === d.type))
+        templates = [...templates, ...missing]
+        const toSeed = projectRows.length > 0 ? missing : templates
+        const incidentTemplates = incidentRows.length > 0 ? incidentRows : local.incidentTemplates
+        const incidentSeed = incidentRows.length > 0 ? [] : local.incidentTemplates
+        set((st) => ({ settings: { ...st.settings, templates, incidentTemplates } }))
+        const seed = [
+          ...toSeed.map((t) => ({ id: t.id, kind: 'project', data: t, updated_by: userId })),
+          ...incidentSeed.map((t) => ({ id: t.id, kind: 'incident', data: t, updated_by: userId })),
+        ]
+        if (seed.length) await supabase.from('app_templates').upsert(seed)
+      },
+
+      async createSquad(name) {
+        const clean = name.trim()
+        if (!clean) return
+        const { data, error } = await supabase.from('squads').insert({ name: clean, created_by: getUserId() }).select().single()
+        if (error) { useToastStore.getState().addToast(error.message); return }
+        set((st) => ({ squads: [...st.squads, { id: data.id, name: data.name }].sort((a, b) => a.name.localeCompare(b.name)) }))
+      },
+
+      async deleteSquad(id) {
+        const prev = get().squads
+        const prevClients = get().clients
+        set((st) => ({
+          squads: st.squads.filter((q) => q.id !== id),
+          clients: st.clients.map((c) => (c.squadId === id ? { ...c, squadId: undefined } : c)),
+        }))
+        const { error } = await supabase.from('squads').delete().eq('id', id)
+        if (error) { set({ squads: prev, clients: prevClients }); useToastStore.getState().addToast(error.message) }
+      },
+
+      async updateProfileFunctions(id, functions) {
+        const prev = get().teamDirectory
+        set((st) => ({ teamDirectory: st.teamDirectory.map((p) => (p.id === id ? { ...p, functions } : p)) }))
+        const { error } = await supabase.from('profiles').update({ functions }).eq('id', id)
+        if (error) { set({ teamDirectory: prev }); useToastStore.getState().addToast(error.message) }
+      },
+
+      createCycle(projectId, startDate) {
+        const project = get().projects.find((p) => p.id === projectId)
+        if (!project) return ''
+        const { settings, clients, projectCycles } = get()
+        const client = clients.find((c) => c.id === project.clientIds[0])
+        const days = client?.cycleDays ?? 20
+        const holidays = parseHolidays(settings.holidays)
+        const start = parseISO(startDate)
+        const endDate = toISODate(addWorkdays(start, days - 1, holidays, settings.workdays))
+        const number = projectCycles.filter((c) => c.projectId === projectId).reduce((m, c) => Math.max(m, c.number), 0) + 1
+        const cycle: ProjectCycle = { id: uuid(), projectId, number, startDate, endDate, status: 'planned' }
+
+        // Ritos do ciclo numa fase própria (criada na primeira vez).
+        const existingPhase = project.phases.find((ph) => !ph.isUnassigned && ph.name === CYCLE_PHASE_NAME)
+        const phaseId = existingPhase?.id ?? uuid()
+        const owners: EntryOwner[] | undefined = project.pmMemberId
+          ? [{ id: uuid(), type: 'member', memberId: project.pmMemberId, name: project.pm, kind: 'executor' }]
+          : undefined
+        const before = (n: number) => toISODate(addWorkdays(parseISO(endDate), -n, holidays, settings.workdays))
+        const mk = (order: number, name: string, type: 'task' | 'milestone', from: string, to: string): Entry => ({
+          id: uuid(), type, name: `Ciclo ${number} · ${name}`, responsible: project.pm, owners, dependsOn: [], isCritical: false,
+          ...(type === 'task' ? { plannedStart: from, plannedEnd: to, durationDays: Math.max(1, workdaysBetween(parseISO(from), parseISO(to), holidays, settings.workdays) + 1) } : { plannedDate: from }),
+          riskFlag: 'none', status: 'pending', subtasks: [], comments: [], links: [], order, cycleId: cycle.id,
+        })
+        const base = existingPhase?.entries.length ?? 0
+        const entries: Entry[] = [
+          mk(base, 'Plano aprovado pelo cliente', 'milestone', startDate, startDate),
+          mk(base + 1, 'Documento de avanço', 'task', before(2), endDate),
+          mk(base + 2, 'Medir indicadores de valor', 'task', before(1), endDate),
+          mk(base + 3, 'Enviar pesquisa de satisfação', 'task', endDate, endDate),
+          mk(base + 4, 'Fechamento do ciclo', 'milestone', endDate, endDate),
+        ]
+        const prevProjects = get().projects
+        const prevCycles = get().projectCycles
+        set((st) => ({
+          projectCycles: [...st.projectCycles, cycle],
+          projects: mutateProject(st.projects, projectId, (p) => refreshCriticalPath({
+            ...p,
+            phases: existingPhase
+              ? p.phases.map((ph) => (ph.id === phaseId ? { ...ph, entries: [...ph.entries, ...entries] } : ph))
+              : [...p.phases, { id: phaseId, name: CYCLE_PHASE_NAME, order: p.phases.length, entries }],
+          })),
+        }))
+        sync(async () => {
+          const userId = getUserId()
+          const { error } = await supabase.from('project_cycles').insert({
+            id: cycle.id, project_id: projectId, number, start_date: startDate, end_date: endDate, status: 'planned', created_by: userId,
+          })
+          if (error) throw new Error(error.message)
+          if (!existingPhase) {
+            const { error: pe } = await supabase.from('phases').insert({
+              id: phaseId, project_id: projectId, name: CYCLE_PHASE_NAME, order: project.phases.length, created_at: new Date().toISOString(),
+            })
+            if (pe) throw new Error(pe.message)
+          }
+          const { error: ee } = await supabase.from('entries').insert(entries.map((e) => storeEntryToDb(e, phaseId, projectId, userId)))
+          if (ee) throw new Error(ee.message)
+        }, () => set({ projects: prevProjects, projectCycles: prevCycles }))
+        return cycle.id
+      },
+
+      async updateCycle(id, patch) {
+        const prev = get().projectCycles
+        const current = prev.find((c) => c.id === id)
+        if (!current) return false
+        const next = { ...current, ...patch }
+        if (next.status === 'in_progress' && !next.planAcceptedAt) {
+          useToastStore.getState().addToast('Registre o aceite do plano antes de iniciar o ciclo.')
+          return false
+        }
+        set((st) => ({ projectCycles: st.projectCycles.map((c) => (c.id === id ? next : c)) }))
+        const fields: Record<string, unknown> = {}
+        if (patch.status !== undefined) fields.status = patch.status
+        if ('planAcceptedAt' in patch) fields.plan_accepted_at = patch.planAcceptedAt ?? null
+        if ('planAcceptedBy' in patch) fields.plan_accepted_by = patch.planAcceptedBy ?? null
+        if ('billed' in patch) fields.billed = patch.billed ?? null
+        if ('allocation' in patch) fields.allocation = patch.allocation ?? null
+        if ('contractRef' in patch) fields.contract_ref = patch.contractRef ?? null
+        if ('outcome' in patch) fields.outcome = patch.outcome ?? null
+        if ('clientDecision' in patch) fields.client_decision = patch.clientDecision ?? null
+        if ('closingNote' in patch) fields.closing_note = patch.closingNote ?? null
+        if ('closedAt' in patch) fields.closed_at = patch.closedAt ?? null
+        if (Object.keys(fields).length === 0) return true
+        const { error } = await supabase.from('project_cycles').update(fields).eq('id', id)
+        if (error) {
+          set({ projectCycles: prev })
+          useToastStore.getState().addToast(error.message)
+          return false
+        }
+        return true
+      },
+
+      deleteCycle(id) {
+        const prev = get().projectCycles
+        const prevProjects = get().projects
+        set((st) => ({
+          projectCycles: st.projectCycles.filter((c) => c.id !== id),
+          // As tarefas ficam no projeto, só saem do ciclo (o banco faz o mesmo: on delete set null).
+          projects: st.projects.map((p) => ({
+            ...p,
+            phases: p.phases.map((ph) => ({ ...ph, entries: ph.entries.map((e) => (e.cycleId === id ? { ...e, cycleId: undefined } : e)) })),
+          })),
+        }))
+        sync(async () => {
+          const { error } = await supabase.from('project_cycles').delete().eq('id', id)
+          if (error) throw new Error(error.message)
+        }, () => set({ projectCycles: prev, projects: prevProjects }))
+      },
+
+      setProjectContact(contact) {
+        const prev = get().projectContacts
+        set((st) => ({
+          projectContacts: [
+            ...st.projectContacts.filter((c) => !(c.projectId === contact.projectId && c.contactId === contact.contactId)),
+            contact,
+          ],
+        }))
+        sync(async () => {
+          const { error } = await supabase.from('project_contacts').upsert({
+            project_id: contact.projectId, contact_id: contact.contactId, role: contact.role, receives_survey: contact.receivesSurvey,
+          })
+          if (error) throw new Error(error.message)
+        }, () => set({ projectContacts: prev }))
+      },
+
+      removeProjectContact(projectId, contactId) {
+        const prev = get().projectContacts
+        set((st) => ({ projectContacts: st.projectContacts.filter((c) => !(c.projectId === projectId && c.contactId === contactId)) }))
+        sync(async () => {
+          const { error } = await supabase.from('project_contacts').delete().eq('project_id', projectId).eq('contact_id', contactId)
+          if (error) throw new Error(error.message)
+        }, () => set({ projectContacts: prev }))
+      },
+
+      addTimeLog(log) {
+        const row: IncidentTimeLog = { ...log, id: uuid(), createdAt: new Date().toISOString() }
+        const prev = get().incidentTimeLogs
+        set((st) => ({ incidentTimeLogs: [row, ...st.incidentTimeLogs] }))
+        sync(async () => {
+          const { error } = await supabase.from('incident_time_logs').insert({
+            id: row.id, incident_id: row.incidentId, user_id: row.userId ?? null, date: row.date, hours: row.hours, note: row.note ?? null, created_by: getUserId(),
+          })
+          if (error) throw new Error(error.message)
+        }, () => set({ incidentTimeLogs: prev }))
+      },
+
+      deleteTimeLog(id) {
+        const prev = get().incidentTimeLogs
+        set((st) => ({ incidentTimeLogs: st.incidentTimeLogs.filter((l) => l.id !== id) }))
+        sync(async () => {
+          const { error } = await supabase.from('incident_time_logs').delete().eq('id', id)
+          if (error) throw new Error(error.message)
+        }, () => set({ incidentTimeLogs: prev }))
+      },
+
+      evolveIncident(incidentId, evolution, newProject) {
+        const incident = get().incidents.find((i) => i.id === incidentId)
+        if (!incident) return undefined
+        let projectId = evolution.projectId
+        if (evolution.decision === 'new_project' && newProject) {
+          projectId = get().createProject({
+            name: newProject.name,
+            type: 'frente',
+            pm: newProject.pm,
+            pmMemberId: newProject.pmMemberId,
+            language: get().settings.defaultLanguage,
+            clientIds: incident.clientIds,
+            overview: incident.description ? `Origem: solicitação "${incident.title}".\n\n${incident.description}` : `Origem: solicitação "${incident.title}".`,
+          })
+        }
+        const record: IncidentEvolution = { ...evolution, projectId, at: new Date().toISOString(), byId: getUserId() }
+        get().updateIncident(incidentId, { evolution: record, requestType: 'evolucao' })
+        if (projectId && !incident.projectIds.includes(projectId)) {
+          const pid = projectId
+          // O projeto novo é gravado em paralelo: liga a solicitação a ele só depois que existir no banco.
+          ;(async () => {
+            for (let i = 0; i < 40 && get().projectSaving; i++) await new Promise((r) => setTimeout(r, 250))
+            if (get().projects.some((p) => p.id === pid)) get().linkIncidentProject(incidentId, pid)
+          })()
+        }
+        const labels: Record<IncidentEvolution['decision'], string> = {
+          new_project: 'Evoluída: projeto novo aberto',
+          existing_project: 'Evoluída: levada para um projeto existente',
+          declined: 'Evolução recusada',
+          postponed: 'Evolução adiada',
+        }
+        get().addHistoryEntry({ type: 'incident', id: incidentId }, {
+          event: 'note', title: labels[evolution.decision], detail: evolution.note, isManualNote: false,
+        })
+        return projectId
+      },
+
       // ── Incidents (Sustentação) ────────────────────────────────────────────
 
       createIncident(data) {
@@ -3699,6 +4079,10 @@ export const useAppStore = create<AppStore>()(
         }
         const newIncident: Incident = {
           id,
+          requestType: data.requestType,
+          categories: data.categories ?? [],
+          channel: data.channel,
+          requesterContactId: data.requesterContactId,
           title: data.title,
           description: data.description,
           owner: data.owner,
@@ -3752,6 +4136,11 @@ export const useAppStore = create<AppStore>()(
           if (patch.priority !== undefined) fields.priority = patch.priority
           if (patch.impact !== undefined) fields.impact = patch.impact
           if (patch.deadline !== undefined) fields.deadline = patch.deadline
+          if ('requestType' in patch) fields.request_type = patch.requestType ?? null
+          if (patch.categories !== undefined) fields.categories = patch.categories
+          if ('channel' in patch) fields.channel = patch.channel ?? null
+          if ('requesterContactId' in patch) fields.requester_contact_id = patch.requesterContactId ?? null
+          if ('evolution' in patch) fields.evolution = patch.evolution ?? null
           if (Object.keys(fields).length === 0) return
           fields.updated_at = new Date().toISOString()
           fields.updated_by = getUserId()
@@ -4287,7 +4676,9 @@ export const useAppStore = create<AppStore>()(
             ...current.settings,
             sidebarCollapsed: persistedSettings.sidebarCollapsed,
             templatesVersion: TEMPLATES_VERSION,
-            templates: shouldResetTemplates ? DEFAULT_TEMPLATES : (persistedSettings.templates ?? DEFAULT_TEMPLATES),
+            templates: shouldResetTemplates || !persistedSettings.templates
+              ? DEFAULT_TEMPLATES
+              : [...persistedSettings.templates, ...DEFAULT_TEMPLATES.filter((d) => !persistedSettings.templates!.some((p) => p.type === d.type))],
             incidentTemplates: persistedSettings.incidentTemplates ?? [],
           },
         } as AppStore

@@ -3,6 +3,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Field } from '@/components/ui/Input'
 import { TagInput } from './TagInput'
+import { DOC_TAG_SUGGESTIONS } from '@/utils/playbook'
 import { AUDIENCE_LABEL, DOC_MAX_FILE_BYTES, DocAudience, DocItem, DocKind, formatBytes } from '@/utils/documentation'
 
 export interface DocItemValues {
@@ -151,7 +152,7 @@ export function DocItemModal({ open, onClose, mode, suggestions, onSubmit }: Pro
         </Field>
 
         <Field label="Etiquetas">
-          <TagInput value={tags} onChange={setTags} suggestions={suggestions} />
+          <TagInput value={tags} onChange={setTags} suggestions={[...DOC_TAG_SUGGESTIONS, ...suggestions.filter(s => !DOC_TAG_SUGGESTIONS.includes(s))]} />
         </Field>
 
         {error && <p className="text-xs" role="alert" style={{ color: 'var(--color-danger-text)' }}>{error}</p>}

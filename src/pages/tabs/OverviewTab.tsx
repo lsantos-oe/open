@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react'
+import ProjectCyclesSection from '@/components/plan/ProjectCyclesSection'
+import ProjectContactsSection from '@/components/plan/ProjectContactsSection'
 import { useTranslation } from 'react-i18next'
 import { Project, ProjectCharter, TeamMember, EntryOwner, ReportLink } from '@/types'
 import { useAppStore } from '@/store/useAppStore'
@@ -545,6 +547,10 @@ export default function OverviewTab({ project }: Props) {
           </div>
         </div>
       </section>
+
+      <ProjectCyclesSection project={project} />
+
+      <ProjectContactsSection project={project} />
 
       <section aria-label="Equipe">
         <TeamTab project={project} heading={`Equipe${project.team.length ? ` (${project.team.length})` : ''}`} />

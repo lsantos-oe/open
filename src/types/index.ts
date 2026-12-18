@@ -5,7 +5,8 @@ export type EntryStatus = 'pending' | 'todo' | 'in_progress' | 'validation' | 'd
  *  — see utils/signals.ts). Independent of and can coexist with EntryStatus. */
 export type EntrySignal = 'overdue' | 'stalled' | 'blocked'
 export type ProjectStatus = 'backlog' | 'planning' | 'in_progress' | 'done'
-export type ProjectType = 'nova_conta' | 'novo_projeto'
+/** frente = projeto no modelo do playbook de OE (diagnóstico + ciclos); diagnostico_conta = entrada de conta herdada. */
+export type ProjectType = 'nova_conta' | 'novo_projeto' | 'frente' | 'diagnostico_conta'
 export type AppLanguage = 'pt' | 'en' | 'es'
 export type DateFormat = 'DD/MM/YYYY' | 'MM/DD/YYYY'
 export type Workdays = 'mon-fri' | 'mon-sat'
@@ -78,6 +79,8 @@ export interface Entry {
   hiddenFromPlan?: boolean
   /** Tarefa de projeto cujos links e arquivos alimentam a aba Documentação (do projeto e do cliente). */
   isDocumentation?: boolean
+  /** Ciclo (sprint) do projeto a que a tarefa pertence. A tarefa começa e termina dentro dele. */
+  cycleId?: string
   subtasks: Entry[]
   comments: EntryComment[]
   links: Link[]
@@ -344,12 +347,75 @@ export interface Client {
   csHistory: ClientCsAssignment[]
   createdAt: string
   archived?: boolean
+  // ── Playbook de OE ──
+  /** FDE dono da conta (perfil). Exatamente um por conta no modelo (R1). */
+  fdeOwnerId?: string
+  /** FDEs Operadores da conta (perfis). */
+  fdeOperatorIds: string[]
+  squadId?: string
+  serviceFormat?: ServiceFormat
+  slot?: ClientSlot
+  modelSituation: ModelSituation
+  /** Duração do ciclo em dias úteis (padrão 20). Muda no máximo uma vez (R10). */
+  cycleDays: number
+  cycleDaysChanged?: CycleDaysChange
+  /** Meta de WAU (%). Padrão 65. */
+  wauTarget: number
+}
+
+/** Formato de atendimento da conta (playbook 4.1). */
+export type ServiceFormat = 'dupla_ciclo' | 'fde_sustentacao' | 'operador_sustentacao' | 'fora_modelo'
+export type ClientSlot = '1/3' | '2/3' | '1'
+/** Situação da conta no modelo durante a transição de 2027 (playbook 5.1). */
+export type ModelSituation = 'fora_modelo' | 'em_diagnostico' | 'no_modelo'
+
+export interface CycleDaysChange {
+  from: number
+  to: number
+  at: string
+  byId?: string
+  reason: string
+}
+
+export interface Squad {
+  id: string
+  name: string
 }
 
 export type IncidentStatus = 'open' | 'in_progress' | 'waiting_on_client' | 'resolved' | 'closed'
 
+/** Tipo da solicitação de sustentação (R3). */
+export type RequestType = 'incidente' | 'ajuste' | 'evolucao'
+export type RequestChannel = 'email' | 'whatsapp' | 'reuniao' | 'slack' | 'telefone' | 'outro'
+
+/** Decisão do FDE sobre uma evolução (botão Evoluir). */
+export interface IncidentEvolution {
+  decision: 'new_project' | 'existing_project' | 'declined' | 'postponed'
+  at: string
+  byId?: string
+  note?: string
+  projectId?: string
+  /** Só em "adiar": quando rever. */
+  reviewAt?: string
+}
+
+export interface IncidentTimeLog {
+  id: string
+  incidentId: string
+  userId?: string
+  date: string
+  hours: number
+  note?: string
+  createdAt: string
+}
+
 export interface Incident {
   id: string
+  requestType?: RequestType
+  categories: string[]
+  channel?: RequestChannel
+  requesterContactId?: string
+  evolution?: IncidentEvolution
   title: string
   description?: string
   owner?: EntryOwner
@@ -419,6 +485,36 @@ export interface Project {
   openPoints?: OpenPoint[]
   meetings?: MeetingLog[]
   history?: HistoryEntry[]
+}
+
+/** Sponsor ou champion do cliente no projeto (avaliadores do ciclo). */
+export interface ProjectContact {
+  projectId: string
+  contactId: string
+  role: 'sponsor' | 'champion'
+  receivesSurvey: boolean
+}
+
+export type CycleStatus = 'planned' | 'in_progress' | 'closed'
+
+/** Ciclo do playbook: uma janela de dias úteis dentro do projeto, como um sprint, independente das fases. */
+export interface ProjectCycle {
+  id: string
+  projectId: string
+  number: number
+  startDate: string
+  endDate: string
+  status: CycleStatus
+  planAcceptedAt?: string
+  /** Contato do cliente que aprovou o plano. */
+  planAcceptedBy?: string
+  billed?: boolean
+  allocation?: string
+  contractRef?: string
+  outcome?: 'success' | 'failure'
+  clientDecision?: 'renew' | 'reduce' | 'end'
+  closingNote?: string
+  closedAt?: string
 }
 
 // Template structures
