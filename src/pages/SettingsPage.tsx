@@ -431,7 +431,7 @@ export default function SettingsPage() {
       )}
 
       {tab === 'squads' && (
-        <Section title="Squads" description={`Carteiras do time no playbook de OE. A conta é ligada ao squad na página do cliente; as pessoas, ${isAdmin ? 'aqui ou na aba Pessoas.' : 'por um administrador.'}`}>
+        <Section title="Squads" description="Carteiras do time no playbook de OE. Clique em Editar para escolher as pessoas e as contas de cada squad.">
           <SquadsPanel />
         </Section>
       )}

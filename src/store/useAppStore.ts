@@ -244,7 +244,11 @@ interface AppStore {
   /** Squads, ciclos, sponsors/champions, horas de sustentação e templates do banco (playbook de OE). */
   loadPlaybook: () => Promise<void>
   loadTemplates: () => Promise<void>
-  createSquad: (name: string) => Promise<void>
+  /** Devolve o id do squad criado (undefined se o banco recusou). */
+  createSquad: (name: string) => Promise<string | undefined>
+  renameSquad: (id: string, name: string) => Promise<void>
+  /** Troca as contas de um squad. Cada conta tem um squad só: incluir aqui tira do squad anterior. */
+  setSquadClients: (squadId: string, clientIds: string[]) => Promise<void>
   deleteSquad: (id: string) => Promise<void>
   /** Troca as pessoas de um squad, ou os squads de uma pessoa. Grava só a diferença. O banco só aceita de administradores. */
   setSquadPeople: (squadId: string, userIds: string[]) => Promise<void>
@@ -3906,6 +3910,38 @@ export const useAppStore = create<AppStore>()(
         const { data, error } = await supabase.from('squads').insert({ name: clean, created_by: getUserId() }).select().single()
         if (error) { useToastStore.getState().addToast(error.message); return }
         set((st) => ({ squads: [...st.squads, { id: data.id, name: data.name }].sort((a, b) => a.name.localeCompare(b.name)) }))
+        return data.id as string
+      },
+
+      async renameSquad(id, name) {
+        const clean = name.trim()
+        const before = get().squads.find((q) => q.id === id)?.name
+        if (!clean || before === undefined || clean === before) return
+        const setName = (value: string) => set((st) => ({
+          squads: st.squads.map((q) => (q.id === id ? { ...q, name: value } : q)).sort((a, b) => a.name.localeCompare(b.name)),
+        }))
+        setName(clean)
+        const { error } = await supabase.from('squads').update({ name: clean }).eq('id', id)
+        if (error) {
+          setName(before)
+          useToastStore.getState().addToast(error.code === '23505' ? 'Já existe um squad com esse nome.' : error.message)
+        }
+      },
+
+      async setSquadClients(squadId, clientIds) {
+        const before = new Map(get().clients.map((c) => [c.id, c.squadId]))
+        const add = clientIds.filter((id) => before.has(id) && before.get(id) !== squadId)
+        const remove = [...before].filter(([id, q]) => q === squadId && !clientIds.includes(id)).map(([id]) => id)
+        const place = (ids: string[], squadOf: (id: string) => string | undefined) =>
+          set((st) => ({ clients: st.clients.map((c) => (ids.includes(c.id) ? { ...c, squadId: squadOf(c.id) } : c)) }))
+        const save = async (ids: string[], value: string | null) => {
+          if (!ids.length) return
+          place(ids, () => value ?? undefined)
+          const { error } = await supabase.from('clients').update({ squad_id: value }).in('id', ids)
+          if (error) { place(ids, (id) => before.get(id)); useToastStore.getState().addToast(error.message) }
+        }
+        await save(add, squadId)
+        await save(remove, null)
       },
 
       async deleteSquad(id) {
