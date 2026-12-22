@@ -26,6 +26,8 @@ interface TimeOffStore {
   preview: (input: TimeOffInput) => Promise<{ data?: TimeOffPreview; error?: string }>
   /** Devolve o id do pedido, ou null se o banco recusou (a mensagem já foi mostrada). */
   submit: (input: TimeOffInput) => Promise<string | null>
+  /** Um por linha, em ordem. Devolve, para cada um, null (entrou) ou a mensagem do banco. */
+  submitMany: (inputs: TimeOffInput[]) => Promise<(string | null)[]>
   decide: (id: string, approve: boolean, note?: string) => Promise<boolean>
   cancel: (id: string, note?: string) => Promise<boolean>
   recordDecision: (requestId: string, entry: { id: string; name: string }, decision: TaskDecisionKind, detail?: string) => Promise<boolean>
@@ -55,6 +57,11 @@ async function fetchAll(page: (from: number, to: number) => PromiseLike<{ data: 
     if ((data ?? []).length < size) return out
   }
 }
+
+const rpcSubmit = (input: TimeOffInput) => supabase.rpc('time_off_submit', {
+  p_user: input.userId, p_kind: input.kind, p_start: input.startDate, p_end: input.endDate, p_periods: input.periods,
+  p_amount: input.amount ?? null, p_client: input.clientId || null, p_project: input.projectId || null, p_description: input.description ?? null,
+})
 
 const isoIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
 
@@ -130,13 +137,20 @@ export const useTimeOffStore = create<TimeOffStore>((set, get) => ({
   },
 
   async submit(input) {
-    const { data, error } = await supabase.rpc('time_off_submit', {
-      p_user: input.userId, p_kind: input.kind, p_start: input.startDate, p_end: input.endDate, p_periods: input.periods,
-      p_amount: input.amount ?? null, p_client: input.clientId || null, p_project: input.projectId || null, p_description: input.description ?? null,
-    })
+    const { data, error } = await rpcSubmit(input)
     if (error) { toast(error.message); return null }
     await get().load()
     return data as string
+  },
+
+  async submitMany(inputs) {
+    const out: (string | null)[] = []
+    for (const input of inputs) {
+      const { error } = await rpcSubmit(input)
+      out.push(error ? error.message : null)
+    }
+    await get().load()
+    return out
   },
 
   async decide(id, approve, note) {

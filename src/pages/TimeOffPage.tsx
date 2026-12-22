@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Card, PersonPanel } from '@/components/timeoff/PersonPanel'
 import { TeamPanel } from '@/components/timeoff/TeamPanel'
 import { NewRequestModal } from '@/components/timeoff/NewRequestModal'
+import { BulkCreditsModal } from '@/components/timeoff/BulkCreditsModal'
 import { RequestDetailModal } from '@/components/timeoff/RequestDetailModal'
 import { useTimeOffContext } from '@/components/timeoff/useTimeOffContext'
 import type { TimeOffKind } from '@/types/timeOff'
@@ -21,6 +22,8 @@ export default function TimeOffPage() {
   const { directory, me, isAdmin, day, nameOf, canApprove } = useTimeOffContext()
   const { load, loaded, error, loading, balances, requests, absences } = useTimeOffStore()
   const [creating, setCreating] = useState<{ userId?: string; kind?: TimeOffKind } | null>(null)
+
+  const [bulk, setBulk] = useState(false)
 
   const requestId = params.get('request')
   // Recarrega ao entrar e ao chegar por uma notificação: outra pessoa pode ter mudado algo
@@ -67,9 +70,10 @@ export default function TimeOffPage() {
         {tab === 'me' ? <>
           <Button size="sm" variant="secondary" onClick={() => setCreating({ userId: me, kind: 'extra' })}>Registrar trabalho extra</Button>
           <Button size="sm" onClick={() => setCreating({ userId: me, kind: 'day_off' })}>Pedir folga ou férias</Button>
-        </> : (!person || canApprove(person.id)) && (isAdmin || people.some((p) => canApprove(p.id))) && (
+        </> : (!person || canApprove(person.id)) && (isAdmin || people.some((p) => canApprove(p.id))) && <>
+          {!person && <Button size="sm" variant="secondary" onClick={() => setBulk(true)}>Lançar em tabela</Button>}
           <Button size="sm" onClick={() => setCreating({ userId: person?.id })}>{person ? 'Lançar para esta pessoa' : 'Lançar para alguém'}</Button>
-        )}
+        </>}
       </div>
 
       {hasTeam && (
@@ -105,6 +109,7 @@ export default function TimeOffPage() {
         const r = useTimeOffStore.getState().requests.find((x) => x.id === id)
         if (r?.status === 'approved' && r.kind !== 'adjustment' && r.kind !== 'extra') open(id)
       }} />}
+      {bulk && <BulkCreditsModal onClose={() => setBulk(false)} />}
       {request && <RequestDetailModal key={request.id} request={request} onClose={() => go({ request: null }, true)} />}
     </div>
   )
