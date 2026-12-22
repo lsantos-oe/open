@@ -66,3 +66,58 @@ export function betterStart(sim: CltSimulation, today: string, cal: CltCalendar)
   }
   return best
 }
+
+export interface BridgeScenario {
+  /** Dias de emenda considerados: o dia útil sozinho entre um feriado e o fim de semana (ou outro feriado). */
+  days: string[]
+  /** As mesmas férias, se a empresa der a emenda. */
+  sim: CltSimulation
+  /** O mesmo descanso com férias mais curtas, quando a emenda está na ponta do período. */
+  shorter?: CltSimulation
+}
+
+/** Férias com e sem emenda: um cenário por emenda que cai dentro das férias ou encosta nelas e, se houver mais de uma, outro com todas. */
+export function bridgeScenarios(sim: CltSimulation, cal: CltCalendar): BridgeScenario[] {
+  const dayOff = (d: string) => {
+    const w = getDay(parseISO(d))
+    return w === 0 || (w === 6 && cal.workdays !== 'mon-sat') || cal.holidays.includes(d)
+  }
+  const isBridge = (d: string) => {
+    const [before, after] = [shift(d, -1), shift(d, 1)]
+    return !dayOff(d) && dayOff(before) && dayOff(after) && (cal.holidays.includes(before) || cal.holidays.includes(after))
+  }
+  /** A emenda é folga como outra ausência: não muda o que a CLT diz sobre o início. */
+  const withDays = (days: string[]): CltCalendar => ({
+    ...cal, absences: [...cal.absences, ...days.map((d) => ({ startDate: d, endDate: d, periods: ['morning', 'afternoon'] }))],
+  })
+
+  const bridges: string[] = []
+  for (let d = sim.start; d <= sim.end; d = shift(d, 1)) if (isBridge(d)) bridges.push(d)
+  // Uma emenda na borda pode encostar em outra
+  let edge = sim
+  for (let i = 0; i < 10; i++) {
+    const found = [edge.lastWorkday, edge.returnDay].filter(isBridge)
+    if (found.length === 0) break
+    bridges.push(...found)
+    edge = simulateClt(sim.start, sim.end, withDays(bridges))
+  }
+  bridges.sort()
+
+  const scenario = (days: string[]): BridgeScenario => {
+    const calendar = withDays(days)
+    const same = simulateClt(sim.start, sim.end, calendar)
+    const free = (d: string) => dayOff(d) || days.includes(d)
+    const trim = (from: string, step: 1 | -1) => {
+      let d = from
+      let usesBridge = false
+      while (free(d) && d >= sim.start && d <= sim.end) { usesBridge ||= days.includes(d); d = shift(d, step) }
+      return usesBridge ? d : from
+    }
+    const start = trim(sim.start, 1)
+    const end = trim(sim.end, -1)
+    const shorter = (start !== sim.start || end !== sim.end) && end >= start ? simulateClt(start, end, calendar) : undefined
+    return { days, sim: same, shorter: shorter && shorter.charged >= 5 && !shorter.startNotAllowed && shorter.offDays >= same.offDays ? shorter : undefined }
+  }
+  const each = bridges.map((d) => scenario([d]))
+  return bridges.length > 1 ? [...each, scenario(bridges)] : each
+}

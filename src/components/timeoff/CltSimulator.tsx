@@ -9,7 +9,7 @@ import { Field } from '@/components/ui/Input'
 import { DateRangeField } from '@/components/ui/DatePicker'
 import { fmtDays } from '@/utils/timeOff'
 import { localTodayISO } from '@/utils/closeOut'
-import { betterStart, simulateClt } from '@/utils/cltSimulation'
+import { betterStart, bridgeScenarios, simulateClt } from '@/utils/cltSimulation'
 import { ConflictList, scopeName } from './ConflictList'
 import { useTimeOffContext } from './useTimeOffContext'
 
@@ -31,6 +31,7 @@ export function CltSimulator({ userId, onClose }: { userId: string; onClose: () 
   const ready = !!start && !!end && end >= start
   const sim = useMemo(() => (ready ? simulateClt(start, end, cal) : null), [ready, start, end, cal])
   const better = useMemo(() => (sim ? betterStart(sim, today, cal) : null), [sim, today, cal])
+  const bridges = useMemo(() => (sim ? bridgeScenarios(sim, cal) : []), [sim, cal])
   const conflicts = useMemo(() => (ready ? conflictsOf({ userId, kind: 'clt_vacation', startDate: start, endDate: end }) : []), [ready, userId, start, end, conflictsOf])
   const projects = [...new Set(conflicts.filter((c) => c.scope.kind !== 'standalone').map(scopeName))]
   const overlap = ready && cal.absences.some((a) => a.startDate <= end && a.endDate >= start)
@@ -60,7 +61,7 @@ export function CltSimulator({ userId, onClose }: { userId: string; onClose: () 
             {stat('Desconto', fmtDays(sim.charged), 'dias corridos, com fins de semana e feriados')}
             {left === null ? stat('Sobra', '—', 'sem saldo CLT lido do Ploomes')
               : stat('Sobra', fmtDays(left), `de ${fmtDays(balance!.balance)}${balance!.expiresOn ? `, vencem em ${day(balance!.expiresOn)}` : ''}`, left < 0 ? 'var(--color-danger-text)' : undefined)}
-            {stat('Descanso real', `${fmtDays(sim.offDays)}`, sim.offDays > sim.charged ? `seguidos, ${fmtDays(sim.offDays - sim.charged)} além do desconto` : 'seguidos, sem nada a emendar', FREE)}
+            {stat('Descanso real', `${fmtDays(sim.offDays)}`, sim.offDays > sim.charged ? `seguidos, ${fmtDays(sim.offDays - sim.charged)} além do desconto` : 'seguidos, igual ao desconto', FREE)}
           </div>
           <div>
             <p className="text-[13px] mb-2" style={{ color: 'var(--text-primary)' }}>
@@ -78,7 +79,7 @@ export function CltSimulator({ userId, onClose }: { userId: string; onClose: () 
               })}
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-              {([['Sai do saldo', { background: CHARGED }], ['Emenda, não sai do saldo', { background: FREE }], ['Feriado', { border: '2px solid var(--color-warning-text)' }]] as const).map(([l, st]) => <span key={l} className="flex items-center gap-1.5"><span style={{ width: 10, height: 10, borderRadius: 3, ...st }} />{l}</span>)}
+              {([['Sai do saldo', { background: CHARGED }], ['Colado nas férias, não sai do saldo', { background: FREE }], ['Feriado', { border: '2px solid var(--color-warning-text)' }]] as const).map(([l, st]) => <span key={l} className="flex items-center gap-1.5"><span style={{ width: 10, height: 10, borderRadius: 3, ...st }} />{l}</span>)}
             </div>
           </div>
           {sim.startNotAllowed && warn('A CLT não permite começar férias nos 2 dias antes de feriado ou do descanso semanal, nem no próprio dia. Confirme a data com o DP.')}
@@ -89,7 +90,22 @@ export function CltSimulator({ userId, onClose }: { userId: string; onClose: () 
           {(sim.holidaysInside.length > 0 || sim.holidaysAround.length > 0) && (
             <div className="text-[13px] space-y-1" style={{ color: 'var(--text-secondary)' }}>
               {sim.holidaysInside.length > 0 && <p>Dentro das férias, saem do saldo: {names(sim.holidaysInside)}.</p>}
-              {sim.holidaysAround.length > 0 && <p>Emendam sem sair do saldo: {names(sim.holidaysAround)}.</p>}
+              {sim.holidaysAround.length > 0 && <p>Colados nas férias, não saem do saldo: {names(sim.holidaysAround)}.</p>}
+            </div>
+          )}
+          {sim && bridges.length > 0 && (
+            <div className="rounded-[var(--radius-lg)] p-3 text-[13px]" style={{ background: 'var(--surface-subtle)', color: 'var(--text-secondary)' }} data-testid="clt-bridges">
+              <p className="font-medium mb-1" style={{ color: 'var(--text-primary)' }}>Com e sem emenda</p>
+              <ul className="space-y-1.5">
+                <li>Sem emenda: <strong style={{ color: 'var(--text-primary)' }}>{fmtDays(sim.offDays)}</strong> de descanso e {fmtDays(sim.charged)} de desconto.</li>
+                {bridges.map((b) => (
+                  <li key={b.days.join()}>
+                    Caso tenha emenda {b.days.length > 1 ? 'em todos esses dias' : `em ${weekday(b.days[0])}`}: <strong style={{ color: 'var(--text-primary)' }}>{fmtDays(b.sim.offDays)}</strong> de descanso e {fmtDays(b.sim.charged)} de desconto{b.sim.offDays > sim.offDays ? `, com volta ${weekday(b.sim.returnDay)}` : ''}.
+                    {b.shorter && <span className="block">Nesse caso, férias de {day(b.shorter.start)} a {day(b.shorter.end)} dão {b.shorter.offDays > b.sim.offDays ? fmtDays(b.shorter.offDays) + ' de descanso' : 'o mesmo descanso'} com só <strong style={{ color: 'var(--text-primary)' }}>{fmtDays(b.shorter.charged)}</strong> de desconto.</span>}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>A emenda depende da empresa. Confirme antes de pedir.</p>
             </div>
           )}
           {better && (
