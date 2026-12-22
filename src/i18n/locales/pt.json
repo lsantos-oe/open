@@ -695,6 +695,7 @@
     "fieldDate": "Data da retro",
     "fieldPeriodStart": "Início do período avaliado",
     "fieldPeriodEnd": "Fim do período avaliado",
+    "periodEndShort": "Fim",
     "fieldConductor": "Condutor",
     "noConductor": "— Sem condutor (quem criou conduz) —",
     "conductorHint": "Só o condutor abre e fecha a urna, e é o único (além de cada autor) que vê os cards antes da revelação.",
@@ -1082,5 +1083,29 @@
     "clear": "Limpar",
     "none": "—",
     "intro": "Este retrato aparece na seção \"Status por frente\" do status report. Frente sem nada preenchido fica de fora."
+  },
+  "datePicker": {
+    "title": "Escolher data",
+    "placeholder": "dd/mm/aaaa",
+    "pickStart": "Escolha o início",
+    "pickEnd": "Agora escolha o fim",
+    "today": "Hoje",
+    "clear": "Limpar",
+    "apply": "Aplicar",
+    "holiday": "Feriado",
+    "prevMonth": "Mês anterior",
+    "nextMonth": "Próximo mês",
+    "prevYear": "Ano anterior",
+    "nextYear": "Próximo ano",
+    "workdays_one": "{{count}} dia útil",
+    "workdays_other": "{{count}} dias úteis",
+    "calendarDays_one": "{{count}} dia corrido",
+    "calendarDays_other": "{{count}} dias corridos",
+    "holidays_one": "{{count}} feriado",
+    "holidays_other": "{{count}} feriados",
+    "start": "Início",
+    "due": "Prazo",
+    "startDue": "Início e prazo",
+    "period": "Período avaliado"
   }
 }

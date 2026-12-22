@@ -694,6 +694,7 @@
     "fieldDate": "Retro date",
     "fieldPeriodStart": "Period start",
     "fieldPeriodEnd": "Period end",
+    "periodEndShort": "End",
     "fieldConductor": "Facilitator",
     "noConductor": "— No facilitator (creator facilitates) —",
     "conductorHint": "Only the facilitator opens and closes the box, and is the only one (besides each author) who sees cards before the reveal.",
@@ -1081,5 +1082,29 @@
     "clear": "Clear",
     "none": "—",
     "intro": "This snapshot appears in the \"Status by workstream\" section of the status report. Workstreams with nothing filled in are left out."
+  },
+  "datePicker": {
+    "title": "Pick a date",
+    "placeholder": "Date",
+    "pickStart": "Pick the start",
+    "pickEnd": "Now pick the end",
+    "today": "Today",
+    "clear": "Clear",
+    "apply": "Apply",
+    "holiday": "Holiday",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "prevYear": "Previous year",
+    "nextYear": "Next year",
+    "workdays_one": "{{count}} workday",
+    "workdays_other": "{{count}} workdays",
+    "calendarDays_one": "{{count}} calendar day",
+    "calendarDays_other": "{{count}} calendar days",
+    "holidays_one": "{{count}} holiday",
+    "holidays_other": "{{count}} holidays",
+    "start": "Start",
+    "due": "Due",
+    "startDue": "Start and due date",
+    "period": "Period reviewed"
   }
 }

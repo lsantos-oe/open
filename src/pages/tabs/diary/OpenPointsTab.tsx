@@ -7,6 +7,7 @@ import { contactsForClients } from '@/utils/contacts'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Field } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PinIcon } from '@/components/ui/icons'
 import OwnersField from '@/components/plan/OwnersField'
@@ -98,7 +99,7 @@ function OpFormFields({ mode, form, set, allEntries, phases, teamMembers, contac
           />
         </Field>
         <Field label={t('diary.opDueDate')}>
-          <Input type="date" value={form.dueDate} onChange={(e) => set('dueDate', e.target.value)} />
+          <DateField value={form.dueDate} onChange={(v) => set('dueDate', v)} />
         </Field>
         <Field label={t('diary.opLinkedEntry')}>
           <Select value={form.linkedEntryId} onChange={(e) => set('linkedEntryId', e.target.value)}>

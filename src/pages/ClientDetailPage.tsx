@@ -9,6 +9,7 @@ import { useAppStore } from '@/store/useAppStore'
 import { ClientContact, ClientCsAssignment, ClientStatus, EntryOwner, TeamMember } from '@/types'
 import { Button } from '@/components/ui/Button'
 import { Input, Field, Select } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import { Modal } from '@/components/ui/Modal'
 import CountrySelect from '@/components/ui/CountrySelect'
 import OwnersField from '@/components/plan/OwnersField'
@@ -498,7 +499,7 @@ export default function ClientDetailPage() {
             />
           </Field>
           <Field label="Desde" required>
-            <Input type="date" value={csDate} onChange={(e) => setCsDate(e.target.value)} />
+            <DateField value={csDate} onChange={setCsDate} />
           </Field>
           <Field label="Nota">
             <Input value={csNote} onChange={(e) => setCsNote(e.target.value)} placeholder="Opcional" />

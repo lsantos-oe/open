@@ -5,7 +5,8 @@ import { useAppStore } from '@/store/useAppStore'
 import { useTimeOffStore } from '@/stores/useTimeOffStore'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
-import { Field, Input } from '@/components/ui/Input'
+import { Field } from '@/components/ui/Input'
+import { DateRangeField } from '@/components/ui/DatePicker'
 import { fmtDays } from '@/utils/timeOff'
 import { localTodayISO } from '@/utils/closeOut'
 import { betterStart, simulateClt } from '@/utils/cltSimulation'
@@ -49,10 +50,9 @@ export function CltSimulator({ userId, onClose }: { userId: string; onClose: () 
     <Modal open size="lg" title={userId === me ? 'Simular férias CLT' : `Simular férias CLT: ${nameOf(userId)}`} onClose={onClose}
       footer={<Button variant="secondary" onClick={onClose}>Fechar</Button>}>
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="De" required><Input type="date" value={start} onChange={(e) => { setStart(e.target.value); if (end && e.target.value > end) setEnd('') }} aria-label="Início das férias" /></Field>
-          <Field label="Até" required><Input type="date" min={start || undefined} value={end} onChange={(e) => setEnd(e.target.value)} aria-label="Fim das férias" /></Field>
-        </div>
+        <Field label="Período das férias" required>
+          <DateRangeField className="sm:!w-80" start={start} end={end} onChange={(s, e) => { setStart(s); setEnd(e) }} startLabel="Início" endLabel="Fim" />
+        </Field>
         {!sim ? <p className="rounded-[var(--radius-lg)] p-3 text-[13px]" style={{ background: 'var(--surface-subtle)', color: 'var(--text-tertiary)' }}>
           Escolha as datas para ver o desconto, o saldo que sobra, os dias reais de descanso e as tarefas afetadas.{balance ? ` Saldo hoje: ${fmtDays(balance.balance)}.` : ''}
         </p> : <>

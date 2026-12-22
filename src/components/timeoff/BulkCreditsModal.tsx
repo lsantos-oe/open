@@ -5,6 +5,7 @@ import { useToastStore } from '@/stores/useToastStore'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import type { TimeOffPeriod } from '@/types/timeOff'
 import { fmtSigned } from '@/utils/timeOff'
@@ -105,7 +106,7 @@ export function BulkCreditsModal({ onClose }: { onClose: () => void }) {
                 <tr key={r.key} data-testid="bulk-row" className="align-top">
                   <td className="p-1"><SearchableSelect value={r.userId} onChange={(userId) => change(r.key, { userId, unknownName: undefined })} options={options} placeholder={r.unknownName ?? 'Escolha'} />
                     {problem && <p className="text-[11.5px] px-1 pt-0.5" style={{ color: 'var(--color-danger-text)' }}>{problem}</p>}</td>
-                  <td className="p-1"><Input type="date" className="!px-3" value={r.date} onChange={(e) => change(r.key, { date: e.target.value })} aria-label={`Data, linha ${n}`} /></td>
+                  <td className="p-1"><DateField className="!px-3" value={r.date} onChange={(v) => change(r.key, { date: v })} aria-label={`Data, linha ${n}`} /></td>
                   <td className="p-1"><Select className="!pl-3" value={r.mode} onChange={(e) => change(r.key, { mode: e.target.value as BulkRow['mode'], periods: e.target.value === 'extra' ? ['night'] : [] })} aria-label={`Tipo, linha ${n}`}>
                     <option value="days">Ajuste</option><option value="extra">Extra</option></Select></td>
                   <td className="p-1">{r.mode === 'days'

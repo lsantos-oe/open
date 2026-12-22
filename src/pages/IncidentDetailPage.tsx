@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge, BadgeVariant } from '@/components/ui/Badge'
 import { AddChip, Chip } from '@/components/ui/Chip'
 import { Input, Select, Field } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import { Modal } from '@/components/ui/Modal'
 import OpenPointsTab from '@/pages/tabs/diary/OpenPointsTab'
 import HistoryTab from '@/pages/tabs/diary/HistoryTab'
@@ -267,7 +268,7 @@ export default function IncidentDetailPage() {
                 </Select>
               </Field>
               <Field label={t('incident.deadline')}>
-                <Input type="date" value={incident.deadline ?? ''} onChange={(e) => updateIncident(incident.id, { deadline: e.target.value || undefined })} />
+                <DateField value={incident.deadline ?? ''} onChange={(v) => updateIncident(incident.id, { deadline: v || undefined })} />
               </Field>
             </div>
 

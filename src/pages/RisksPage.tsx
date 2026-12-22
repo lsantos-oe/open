@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Modal } from '@/components/ui/Modal'
 import { Input, Select, Field } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import { EmptyState } from '@/components/ui/EmptyState'
 import RichTextInput from '@/components/editor/RichTextInput'
 import { markdownToPlainText } from '@/utils/docText'
@@ -180,7 +181,7 @@ function RiskPanel({ projectId, risk, riskIndex, allEntries, onClose }: RiskPane
             </Field>
           </div>
           <Field label="Prazo">
-            <Input type="date" value={form.dueDate} onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))} />
+            <DateField value={form.dueDate} onChange={(v) => setForm((f) => ({ ...f, dueDate: v }))} />
           </Field>
 
           {allEntries.length > 0 && (
@@ -272,10 +273,9 @@ function RiskPanel({ projectId, risk, riskIndex, allEntries, onClose }: RiskPane
                 onChange={(e) => setTaskForm((f) => ({ ...f, responsible: e.target.value }))}
                 placeholder="Responsável"
               />
-              <Input
-                type="date"
+              <DateField
                 value={taskForm.dueDate}
-                onChange={(e) => setTaskForm((f) => ({ ...f, dueDate: e.target.value }))}
+                onChange={(v) => setTaskForm((f) => ({ ...f, dueDate: v }))}
               />
             </div>
             <div className="flex justify-end">
@@ -385,7 +385,7 @@ function AddRiskModal({ projectId, allEntries, onClose }: AddRiskModalProps) {
           </Field>
         </div>
         <Field label="Prazo">
-          <Input type="date" value={form.dueDate} onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))} />
+          <DateField value={form.dueDate} onChange={(v) => setForm((f) => ({ ...f, dueDate: v }))} />
         </Field>
         {allEntries.length > 0 && (
           <div>

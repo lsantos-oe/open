@@ -6,6 +6,7 @@ import { contactsForClients } from '@/utils/contacts'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Field } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { CalendarIcon } from '@/components/ui/icons'
 import DiaryComments from '@/components/diary/DiaryComments'
@@ -123,7 +124,7 @@ export default function MeetingsTab({ projectId, meetings, phases, teamMembers }
             <Input autoFocus value={form.title} onChange={(e) => set('title', e.target.value)} />
           </Field>
           <Field label={t('diary.meetingDate')} required>
-            <Input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} />
+            <DateField value={form.date} onChange={(v) => set('date', v)} />
           </Field>
           <Field label={t('diary.meetingAttendees')} className="col-span-2">
             <OwnersField owners={participants} onChange={setParticipants} teamMembers={teamMembers} contacts={projectContacts} newContactClientIds={projects.find((p) => p.id === projectId)?.clientIds} />

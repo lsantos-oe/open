@@ -5,6 +5,7 @@ import { Entry, EntryType, EntryStatus, RiskFlag, Phase } from '@/types'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Field } from '@/components/ui/Input'
+import { DateField, DateRangeField } from '@/components/ui/DatePicker'
 
 interface Props {
   open: boolean
@@ -215,15 +216,11 @@ export default function AddEntryModal({
 
           {form.type === 'task' && (
             <>
-              <Field label={t('entry.plannedStart')}>
-                <Input type="date" value={form.plannedStart} onChange={(e) => set('plannedStart', e.target.value)} />
-              </Field>
-              <Field label={t('entry.plannedEnd')}>
-                <Input
-                  type="date"
-                  value={form.plannedEnd}
-                  onChange={(e) => { set('plannedEnd', e.target.value); setEndDateError('') }}
-                  className={endDateError ? 'border-[var(--color-danger-text)]' : ''}
+              <Field label={t('datePicker.startDue')}>
+                <DateRangeField
+                  start={form.plannedStart} end={form.plannedEnd} keepDuration invalid={!!endDateError}
+                  onChange={(s, e) => { set('plannedStart', s); set('plannedEnd', e); setEndDateError('') }}
+                  startLabel={t('datePicker.start')} endLabel={t('datePicker.due')}
                 />
                 {endDateError && <p className="text-xs text-[var(--color-danger-text)] mt-1">{endDateError}</p>}
               </Field>
@@ -235,7 +232,7 @@ export default function AddEntryModal({
 
           {form.type !== 'task' && (
             <Field label={t('entry.plannedDate')}>
-              <Input type="date" value={form.plannedDate} onChange={(e) => set('plannedDate', e.target.value)} />
+              <DateField value={form.plannedDate} onChange={(v) => set('plannedDate', v)} />
             </Field>
           )}
 

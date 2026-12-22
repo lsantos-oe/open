@@ -17,6 +17,7 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import { Entry, Phase, EntryStatus, RiskFlag, EntryType, DelayLogEntry, Project, TeamMember, EntryOwner } from '@/types'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Input'
+import { DateEditPopover, DateField } from '@/components/ui/DatePicker'
 import StatusBadge from '@/components/StatusBadge'
 import { Modal } from '@/components/ui/Modal'
 import { Textarea, Field } from '@/components/ui/Input'
@@ -149,44 +150,42 @@ function InlineEditCell({ value, onSave, placeholder = '—', className = '' }: 
 // ─── DateCell ────────────────────────────────────────────────────────────────
 
 interface DateCellProps {
+  /** Início e fim da mesma tarefa: a célula abre um calendário só para os dois, já no lado clicado. */
+  range?: { start?: string; end?: string; side: 'start' | 'end'; keepDuration: boolean; onCommit: (start: string, end: string) => void }
   iso?: string
   isActual?: boolean
   isOverdue?: boolean
   isBaseline?: boolean
   editable?: boolean
-  onCommit: (value: string) => void
+  onCommit?: (value: string) => void
 }
 
-function DateCell({ iso, isActual, isOverdue, isBaseline, editable = true, onCommit }: DateCellProps) {
+function DateCell({ range, iso, isActual, isOverdue, isBaseline, editable = true, onCommit }: DateCellProps) {
   const [editing, setEditing] = useState(false)
   const [hovered, setHovered] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
 
-  if (editing) {
-    return (
-      <input
-        type="date"
-        autoFocus
-        defaultValue={iso ?? ''}
-        className="text-[11.5px] rounded px-1 py-0.5 w-28 focus:outline-none"
-        style={{ border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
-        onBlur={(e) => { if (e.target.value) onCommit(e.target.value); setEditing(false) }}
-        onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false) }}
-      />
-    )
-  }
+  const editor = editing && (range
+    ? <DateEditPopover anchorRef={anchor} range start={range.start ?? ''} end={range.end ?? ''} side={range.side} keepDuration={range.keepDuration}
+        startLabel="Início" endLabel="Fim" onCommit={range.onCommit} onClose={() => setEditing(false)} />
+    : <DateEditPopover anchorRef={anchor} start={iso ?? ''} onCommit={(v) => { if (v) onCommit?.(v) }} onClose={() => setEditing(false)} />)
 
   if (!iso) {
     if (!editable) return <span style={{ color: 'var(--text-disabled)', fontSize: 11.5 }}>—</span>
     return (
-      <button
-        onClick={() => setEditing(true)}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        className="transition-colors"
-        style={{ color: hovered ? 'var(--oe-primary)' : 'var(--text-disabled)', fontSize: 11.5 }}
-      >
-        {hovered ? '+' : '—'}
-      </button>
+      <>
+        <button
+          ref={anchor}
+          onClick={() => setEditing(true)}
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+          className="transition-colors"
+          style={{ color: hovered || editing ? 'var(--oe-primary)' : 'var(--text-disabled)', fontSize: 11.5 }}
+        >
+          {hovered || editing ? '+' : '—'}
+        </button>
+        {editor}
+      </>
     )
   }
 
@@ -199,14 +198,18 @@ function DateCell({ iso, isActual, isOverdue, isBaseline, editable = true, onCom
         : 'var(--text-primary)'
 
   return (
-    <button
-      onClick={() => editable && setEditing(true)}
-      className="transition-colors"
-      style={{ color: textColor, fontSize: 11.5, cursor: editable ? 'pointer' : 'default' }}
-    >
-      {fmtDate(iso)}
-      {isActual && <span className="ml-1" style={{ fontSize: 11.5, color: 'var(--color-success-text)' }}>(real)</span>}
-    </button>
+    <>
+      <button
+        ref={anchor}
+        onClick={() => editable && setEditing(true)}
+        className="transition-colors"
+        style={{ color: textColor, fontSize: 11.5, cursor: editable ? 'pointer' : 'default' }}
+      >
+        {fmtDate(iso)}
+        {isActual && <span className="ml-1" style={{ fontSize: 11.5, color: 'var(--color-success-text)' }}>(real)</span>}
+      </button>
+      {editor}
+    </>
   )
 }
 
@@ -1195,6 +1198,26 @@ export default function PlanPage({ projectId, onNavigateToRisk }: { projectId: s
 
   // ── Date change handler ────────────────────────────────────────────────────
 
+  function endInStore(entryId: string): string | undefined {
+    const phases = useAppStore.getState().projects.find((p) => p.id === projectId)?.phases ?? []
+    return phases.flatMap((ph) => ph.entries.flatMap((e) => [e, ...e.subtasks])).find((e) => e.id === entryId)?.plannedEnd
+  }
+
+  /** Início e fim da linha num calendário só; cada lado grava no campo que está à mostra (planejado ou real). */
+  function taskRange(entry: Entry, side: 'start' | 'end') {
+    const from = displayStart(entry)
+    const to = displayEnd(entry)
+    const planned = from.editField === 'plannedStart' && to.editField === 'plannedEnd'
+    return {
+      start: from.iso, end: to.iso, side, keepDuration: planned,
+      onCommit: (start: string, end: string) => {
+        const moved = !!start && start !== from.iso
+        if (moved) requestDateChange(entry, from.editField, start)
+        if (end && (end !== to.iso || (moved && planned))) requestDateChange(entry, to.editField, end)
+      },
+    }
+  }
+
   function requestDateChange(
     entry: Entry,
     field: PendingDate['field'],
@@ -1220,6 +1243,9 @@ export default function PlanPage({ projectId, onNavigateToRisk }: { projectId: s
         parseHolidays(settings.holidays),
       )
     }
+
+    // Mudar o início já leva o fim junto: se ele chegou onde deveria, não há atraso novo a justificar.
+    if (field === 'plannedEnd' && endInStore(entry.id) === value) diffDays = 0
 
     // Apply date change to store immediately so setBaseline always sees current state
     changeEntryDate(projectId, entry.id, field, value)
@@ -1337,9 +1363,9 @@ export default function PlanPage({ projectId, onNavigateToRisk }: { projectId: s
           const isOverdue = !isActual && isLate(e, today)
           return <DateCell iso={iso} isActual={isActual} isOverdue={isOverdue} onCommit={(v) => requestDateChange(e, editField, v)} />
         }
-        const { iso, isActual, editField } = displayStart(e)
+        const { iso, isActual } = displayStart(e)
         const isOverdue = !isActual && isLate(e, today)
-        return <DateCell iso={iso} isActual={isActual} isOverdue={isOverdue} onCommit={(v) => requestDateChange(e, editField, v)} />
+        return <DateCell iso={iso} isActual={isActual} isOverdue={isOverdue} range={taskRange(e, 'start')} />
       },
     },
     // Planned End (tasks only)
@@ -1349,9 +1375,9 @@ export default function PlanPage({ projectId, onNavigateToRisk }: { projectId: s
       cell: ({ row }) => {
         const e = row.original
         if (e.type !== 'task') return <span style={{ fontSize: 11.5, color: 'var(--text-disabled)' }}>—</span>
-        const { iso, isActual, editField } = displayEnd(e)
+        const { iso, isActual } = displayEnd(e)
         const isOverdue = !isActual && isLate(e, today)
-        return <DateCell iso={iso} isActual={isActual} isOverdue={isOverdue} onCommit={(v) => requestDateChange(e, editField, v)} />
+        return <DateCell iso={iso} isActual={isActual} isOverdue={isOverdue} range={taskRange(e, 'end')} />
       },
     },
     // BL Start
@@ -1361,7 +1387,7 @@ export default function PlanPage({ projectId, onNavigateToRisk }: { projectId: s
       cell: ({ row }) => {
         const e = row.original
         if (!project.baselineSetAt || e.type !== 'task') return <span style={{ fontSize: 11.5, color: 'var(--text-disabled)' }}>—</span>
-        return <DateCell iso={e.baselineStart} isBaseline editable={false} onCommit={() => {}} />
+        return <DateCell iso={e.baselineStart} isBaseline editable={false} />
       },
     },
     // BL End / BL Date
@@ -1372,7 +1398,7 @@ export default function PlanPage({ projectId, onNavigateToRisk }: { projectId: s
         const e = row.original
         if (!project.baselineSetAt) return <span style={{ fontSize: 11.5, color: 'var(--text-disabled)' }}>—</span>
         const blDate = e.type === 'task' ? e.baselineEnd : e.baselineDate
-        return <DateCell iso={blDate} isBaseline editable={false} onCommit={() => {}} />
+        return <DateCell iso={blDate} isBaseline editable={false} />
       },
     },
     // Variance
@@ -1851,11 +1877,7 @@ export default function PlanPage({ projectId, onNavigateToRisk }: { projectId: s
           <div className="rounded-[var(--radius-lg)] p-5 w-full max-w-sm" style={{ background: 'var(--surface-card)' }} onClick={(e) => e.stopPropagation()}>
             <p className="text-sm font-medium mb-3" style={{ color: 'var(--text-primary)' }}>Alterar data de {selected.size} item(ns)</p>
             <p className="text-xs mb-2" style={{ color: 'var(--text-tertiary)' }}>Tarefas usam esta data como fim planejado; marcos e reuniões usam como a própria data.</p>
-            <input
-              type="date" autoFocus value={bulkDate} onChange={(e) => setBulkDate(e.target.value)}
-              className="w-full text-sm rounded-[var(--radius-md)] border px-2 py-1.5"
-              style={{ borderColor: 'var(--border-default)', background: 'var(--surface-input)', color: 'var(--text-primary)' }}
-            />
+            <DateField autoFocus value={bulkDate} onChange={setBulkDate} aria-label="Nova data" />
             <div className="flex justify-end gap-2 mt-4">
               <button onClick={() => setBulkDateOpen(false)} className="text-sm px-3 py-1.5 rounded-[var(--radius-md)]" style={{ color: 'var(--text-secondary)' }}>Cancelar</button>
               <button onClick={applyBulkDate} disabled={!bulkDate} className="text-sm px-3 py-1.5 rounded-[var(--radius-md)] text-white disabled:opacity-40" style={{ background: 'var(--oe-primary)' }}>Aplicar</button>
