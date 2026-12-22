@@ -357,7 +357,7 @@ export default function SettingsPage() {
           </div>}
           {isAdmin && sp2027.missing > 0 && (
             <div className="flex items-center justify-between gap-3 flex-wrap mb-4 p-3 rounded-[var(--radius-lg)] bg-[var(--surface-subtle)]">
-              <p className="text-[13px] text-[var(--text-secondary)]">Feriados de São Paulo em 2027: nacionais, estaduais e municipais. {sp2027.missing === 1 ? 'Falta 1.' : `Faltam ${sp2027.missing}.`}</p>
+              <p className="text-[13px] text-[var(--text-secondary)]">Feriados de São Paulo em 2027: nacionais, estaduais e municipais, mais Carnaval e vésperas de Natal e Ano Novo. {sp2027.missing === 1 ? 'Falta 1.' : `Faltam ${sp2027.missing}.`}</p>
               <Button size="sm" onClick={loadSp2027}>Carregar feriados de 2027</Button>
             </div>
           )}
