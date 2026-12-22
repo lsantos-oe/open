@@ -374,11 +374,7 @@ export default function SettingsPage() {
         </Section>
       )}
 
-      {tab === 'timeoff' && isAdmin && (
-        <Section title="Regras de créditos" description="Quanto vale cada período trabalhado além do normal. Mudanças valem para os próximos pedidos: o que já foi lançado não muda.">
-          <TimeOffRulesForm />
-        </Section>
-      )}
+      {tab === 'timeoff' && isAdmin && <TimeOffRulesForm />}
 
       {tab === 'templates' && (
         <>
@@ -430,11 +426,7 @@ export default function SettingsPage() {
         </>
       )}
 
-      {tab === 'squads' && (
-        <Section title="Squads" description="Carteiras do time no playbook de OE. Clique em Editar para escolher as pessoas e as contas de cada squad.">
-          <SquadsPanel />
-        </Section>
-      )}
+      {tab === 'squads' && <SquadsPanel />}
 
       {tab === 'users' && <PeoplePanel />}
 

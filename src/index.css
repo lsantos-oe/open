@@ -234,6 +234,10 @@
 }
 
 /* Caixa padrão: só um tom de fundo e cantos suaves — sem borda nem sombra. */
+/* Número curto sem as setas nativas (o teclado continua mudando o valor) */
+.oe-no-spin { appearance: textfield; -moz-appearance: textfield; }
+.oe-no-spin::-webkit-inner-spin-button, .oe-no-spin::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
 /* Campo com sugestões (datalist): sem a seta nativa do Chrome */
 input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 

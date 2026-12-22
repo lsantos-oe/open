@@ -48,13 +48,13 @@ function PickList({ title, items, values, onChange, empty }: { title: string; it
   )
 }
 
-/** Edição de um squad: nome, contas e, para administradores, pessoas. Nada é gravado até Salvar. */
-export function SquadModal({ squad, onClose }: { squad: Squad; onClose: () => void }) {
-  const { squads, squadMembers, teamDirectory, clients, renameSquad, setSquadPeople, setSquadClients } = useAppStore()
+/** Squad novo (sem `squad`) ou existente: nome, contas e, para administradores, pessoas. Nada é gravado até Salvar. */
+export function SquadModal({ squad, onClose }: { squad?: Squad; onClose: () => void }) {
+  const { squads, squadMembers, teamDirectory, clients, createSquad, deleteSquad, renameSquad, setSquadPeople, setSquadClients } = useAppStore()
   const isAdmin = useAuthStore((s) => s.profile?.role === 'admin')
-  const [name, setName] = useState(squad.name)
-  const [people, setPeople] = useState(() => squadMembers.filter((m) => m.squad_id === squad.id).map((m) => m.user_id))
-  const [accounts, setAccounts] = useState(() => clients.filter((c) => c.squadId === squad.id).map((c) => c.id))
+  const [name, setName] = useState(squad?.name ?? '')
+  const [people, setPeople] = useState(() => squadMembers.filter((m) => m.squad_id === squad?.id).map((m) => m.user_id))
+  const [accounts, setAccounts] = useState(() => clients.filter((c) => squad && c.squadId === squad.id).map((c) => c.id))
   const [saving, setSaving] = useState(false)
 
   const peopleItems = useMemo(
@@ -63,28 +63,38 @@ export function SquadModal({ squad, onClose }: { squad: Squad; onClose: () => vo
   )
   const accountItems = useMemo(
     () => clients.map((c) => {
-      const other = c.squadId && c.squadId !== squad.id ? squads.find((q) => q.id === c.squadId) : undefined
+      const other = c.squadId && c.squadId !== squad?.id ? squads.find((q) => q.id === c.squadId) : undefined
       return { id: c.id, label: c.name, sublabel: other && (accounts.includes(c.id) ? `Sai de ${other.name}` : `Hoje em ${other.name}`) }
     }),
-    [clients, squads, squad.id, accounts],
+    [clients, squads, squad?.id, accounts],
   )
 
   async function save() {
     setSaving(true)
-    await renameSquad(squad.id, name)
-    if (isAdmin) await setSquadPeople(squad.id, people)
-    await setSquadClients(squad.id, accounts)
+    const id = squad ? squad.id : await createSquad(name)
+    if (!id) { setSaving(false); return } // o motivo já apareceu no aviso; a janela fica aberta
+    if (squad) await renameSquad(id, name)
+    if (isAdmin) await setSquadPeople(id, people)
+    await setSquadClients(id, accounts)
     onClose()
   }
+
+  function remove() {
+    if (!squad || !window.confirm(`Excluir o squad "${squad.name}"? As contas e as pessoas ficam sem este squad.`)) return
+    void deleteSquad(squad.id)
+    onClose()
+  }
+  const canDelete = squad && (isAdmin || !squadMembers.some((m) => m.squad_id === squad.id))
 
   return (
     <Modal
       open
-      title="Editar squad"
+      title={squad ? 'Editar squad' : 'Novo squad'}
       size="lg"
       onClose={onClose}
       footer={
         <>
+          {canDelete && <button type="button" className="text-xs mr-auto" style={{ color: 'var(--color-danger-text)' }} onClick={remove}>Excluir squad</button>}
           <Button variant="secondary" onClick={onClose}>Cancelar</Button>
           <Button onClick={save} disabled={saving || !name.trim()}>Salvar</Button>
         </>
@@ -92,7 +102,7 @@ export function SquadModal({ squad, onClose }: { squad: Squad; onClose: () => vo
     >
       <div className="space-y-4">
         <Field label="Nome" required>
-          <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+          <Input autoFocus={!squad} value={name} maxLength={80} placeholder="Ex: Squad 03" onChange={(e) => setName(e.target.value)} />
         </Field>
         <div className={`grid grid-cols-1 gap-4 ${isAdmin ? 'sm:grid-cols-2' : ''}`}>
           {isAdmin && <PickList title="Pessoas" items={peopleItems} values={people} onChange={setPeople} empty="Nenhuma pessoa com acesso." />}
