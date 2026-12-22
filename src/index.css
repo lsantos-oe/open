@@ -227,6 +227,9 @@
 .oe-kanban::-webkit-scrollbar-track { background: transparent; }
 
 /* Caixa padrão: só um tom de fundo e cantos suaves — sem borda nem sombra. */
+/* Campo com sugestões (datalist): sem a seta nativa do Chrome */
+input[list]::-webkit-calendar-picker-indicator { display: none !important; }
+
 .oe-card {
   background: var(--surface-card);
   border-radius: var(--radius-xl);

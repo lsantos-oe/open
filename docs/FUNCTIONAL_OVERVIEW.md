@@ -112,10 +112,10 @@ Overview (responsável, status/prioridade/impacto, prazo, descrição, **Anexos*
 Todo Entry com dono, vindo de projetos ativos + incidentes + tarefas soltas, num board só. Kanban drag-and-drop entre 5 status cruzando escopos, ou tabela ordenável. Filtros (origem/cliente/responsável/status multi-select + "só atrasadas"). Ações em massa (status/responsável) mesmo misturando origens. **Link compartilhável de tarefa** (`/tasks?entry=<id>` — funciona pra qualquer Entry de qualquer origem, a página resolve e abre o modal certo sozinha).
 
 ### `/settings` — Configurações
-Abas: Geral (idioma, aba padrão ao abrir projeto, formato de data, dias úteis, **chave do Assistente de IA** — admin only), Feriados, Templates (projeto e incidente), Usuários (admin only, mesmo painel de `/users`), Arquivados (projetos/clientes/incidentes).
+Abas: Geral (idioma, aba padrão ao abrir projeto, formato de data, dias úteis, **chave do Assistente de IA** — admin only), Feriados, Templates (projeto e incidente), Squads (contas e pessoas de cada squad), Pessoas (mesmo painel de `/users`; quem não é admin vê só o organograma), Arquivados (projetos/clientes/incidentes).
 
-### `/users` — Usuários (admin only)
-Papéis (admin/member), revogar/reativar acesso, convidar por e-mail com antecedência (nome/papel pré-aplicados no primeiro login). Acesso de fato continua controlado por domínio corporativo, não pelo convite.
+### `/users` — Pessoas (admin only)
+Lista (cargo, squads, líder, função, papel; a linha abre a edição) e **organograma** montado por `profiles.leader_id`, só com acessos ativos (`src/utils/orgTree.ts`). Cargo (`profiles.job_title`) e `squad_members` só admin altera (`supabase/migrations/20261225_people_squads_org.sql`). Papéis (admin/member), revogar/reativar acesso, convidar por e-mail com antecedência (nome/papel pré-aplicados no primeiro login). Acesso de fato continua controlado por domínio corporativo, não pelo convite.
 
 ### `/guide` — Guia
 Documentação in-app em português simples, 7 seções (Carteira/Portfólio/Projeto/Sustentação/Tarefas/Configurações/Usuários) — mantida manualmente (não gerada do código), boa fonte secundária pra visão funcional mas vale sempre conferir contra o código.

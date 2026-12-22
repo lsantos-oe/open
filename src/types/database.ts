@@ -96,11 +96,19 @@ export interface DbProfile {
   functions?: UserFunction[] | null
   /** Líder da pessoa (férias, folgas e créditos). Ausente antes da migração 20261222. */
   leader_id?: string | null
+  /** Cargo, texto livre (só administrador altera). Ausente antes da migração 20261225. */
+  job_title?: string | null
   created_at: string | null
   /** ID numérico do Discord (alertas por DM). Só a Edge Function discord-link grava. */
   discord_user_id?: string | null
   discord_username?: string | null
   discord_prefs?: DiscordPrefs | null
+}
+
+/** Pessoa em um squad (tabela squad_members). Uma pessoa pode estar em mais de um. */
+export interface DbSquadMember {
+  squad_id: string
+  user_id: string
 }
 
 export interface DiscordPrefs {

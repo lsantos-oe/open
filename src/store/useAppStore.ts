@@ -45,7 +45,7 @@ import {
   dbEntryToStorePartial,
   dbCycleToStore,
 } from '@/utils/dbConversions'
-import type { DbProjectFull, DbProfile, DbInvitedUser, DbNotification, DbComment, DbEntry, UserRole, UserFunction } from '@/types/database'
+import type { DbProjectFull, DbProfile, DbInvitedUser, DbNotification, DbComment, DbEntry, UserRole, UserFunction, DbSquadMember } from '@/types/database'
 import type { DbIncidentFull } from '@/utils/dbConversions'
 
 export type DiaryScope = { type: 'project'; id: string } | { type: 'incident'; id: string }
@@ -223,6 +223,7 @@ interface AppStore {
   incidentsLoading: boolean
   // Playbook de OE
   squads: Squad[]
+  squadMembers: DbSquadMember[]
   projectCycles: ProjectCycle[]
   projectContacts: ProjectContact[]
   incidentTimeLogs: IncidentTimeLog[]
@@ -245,6 +246,9 @@ interface AppStore {
   loadTemplates: () => Promise<void>
   createSquad: (name: string) => Promise<void>
   deleteSquad: (id: string) => Promise<void>
+  /** Troca as pessoas de um squad, ou os squads de uma pessoa. Grava só a diferença. O banco só aceita de administradores. */
+  setSquadPeople: (squadId: string, userIds: string[]) => Promise<void>
+  setPersonSquads: (userId: string, squadIds: string[]) => Promise<void>
   updateProfileFunctions: (id: string, functions: UserFunction[]) => Promise<void>
   /** Abre um ciclo no projeto: janela de N dias úteis (N = duração do ciclo da conta) a partir de startDate,
    *  com os marcos e tarefas de rito do ciclo. Devolve o id do ciclo. */
@@ -264,6 +268,8 @@ interface AppStore {
   updateProfileRole: (id: string, role: UserRole) => Promise<void>
   /** Líder da pessoa (aprova férias, folgas e créditos). O banco só aceita de administradores e barra ciclos. */
   updateProfileLeader: (id: string, leaderId: string | null) => Promise<void>
+  /** Cargo da pessoa (texto livre; vazio limpa). O banco só aceita de administradores. */
+  updateProfileJobTitle: (id: string, jobTitle: string) => Promise<void>
   setProfileActive: (id: string, active: boolean) => Promise<void>
 
   // Notifications
@@ -689,6 +695,24 @@ function dbCommentToStore(c: DbComment): EntryComment {
 
 /** Descarta o documento colaborativo de um campo antes de uma gravação que vem de fora do editor (IA, importação,
  *  formulário). Sem isso, collab_guard_projection descartaria a gravação enquanto o documento vivo existir. */
+/** Inclui e remove pessoas de squads. A tela muda na hora; se o banco recusar, relê a lista para mostrar o que valeu. */
+async function saveSquadMembers(add: DbSquadMember[], remove: DbSquadMember[]): Promise<void> {
+  if (!add.length && !remove.length) return
+  const same = (a: DbSquadMember, b: DbSquadMember) => a.squad_id === b.squad_id && a.user_id === b.user_id
+  useAppStore.setState((s) => ({
+    squadMembers: [...s.squadMembers.filter((m) => !remove.some((r) => same(m, r)) && !add.some((a) => same(m, a))), ...add],
+  }))
+  const results = await Promise.all([
+    ...(add.length ? [supabase.from('squad_members').upsert(add, { onConflict: 'squad_id,user_id', ignoreDuplicates: true })] : []),
+    ...remove.map((r) => supabase.from('squad_members').delete().eq('squad_id', r.squad_id).eq('user_id', r.user_id)),
+  ])
+  const error = results.find((r) => r.error)?.error
+  if (!error) return
+  useToastStore.getState().addToast(error.message)
+  const { data } = await supabase.from('squad_members').select('squad_id, user_id')
+  useAppStore.setState({ squadMembers: (data ?? []) as DbSquadMember[] })
+}
+
 async function resetCollabDoc(kind: DocFieldKind, id: string): Promise<void> {
   const { error } = await supabase.rpc('collab_reset', { p_doc: docIdFor(kind, id) })
   if (error) throw new Error(error.message)
@@ -853,6 +877,7 @@ export const useAppStore = create<AppStore>()(
       incidents: [],
       incidentsLoading: false,
       squads: [],
+      squadMembers: [],
       projectCycles: [],
       projectContacts: [],
       incidentTimeLogs: [],
@@ -1029,6 +1054,20 @@ export const useAppStore = create<AppStore>()(
         const { error } = await supabase.from('profiles').update({ leader_id: leaderId }).eq('id', id)
         if (error) {
           setLeader(before)
+          useToastStore.getState().addToast(error.message)
+        }
+      },
+
+      async updateProfileJobTitle(id, jobTitle) {
+        const before = get().teamDirectory.find((p) => p.id === id)?.job_title ?? null
+        const value = jobTitle.trim() || null
+        if (value === before) return
+        const setTitle = (v: string | null) =>
+          set((s) => ({ teamDirectory: s.teamDirectory.map((p) => p.id === id ? { ...p, job_title: v } : p) }))
+        setTitle(value)
+        const { error } = await supabase.from('profiles').update({ job_title: value }).eq('id', id)
+        if (error) {
+          setTitle(before)
           useToastStore.getState().addToast(error.message)
         }
       },
@@ -3818,14 +3857,16 @@ export const useAppStore = create<AppStore>()(
 
       async loadPlaybook() {
         // Cada leitura falha sozinha (ex.: migração ainda não aplicada) sem derrubar as outras.
-        const [sq, cy, pc, tl] = await Promise.all([
+        const [sq, sm, cy, pc, tl] = await Promise.all([
           supabase.from('squads').select('*').order('name'),
+          supabase.from('squad_members').select('squad_id, user_id'),
           supabase.from('project_cycles').select('*').order('number'),
           supabase.from('project_contacts').select('*'),
           supabase.from('incident_time_logs').select('*').order('date', { ascending: false }),
         ])
         set({
           squads: (sq.data ?? []).map((r) => ({ id: r.id, name: r.name })),
+          squadMembers: (sm.data ?? []) as DbSquadMember[],
           projectCycles: (cy.data ?? []).map(dbCycleToStore),
           projectContacts: (pc.data ?? []).map((r) => ({ projectId: r.project_id, contactId: r.contact_id, role: r.role, receivesSurvey: r.receives_survey })),
           incidentTimeLogs: (tl.data ?? []).map((r) => ({
@@ -3870,12 +3911,30 @@ export const useAppStore = create<AppStore>()(
       async deleteSquad(id) {
         const prev = get().squads
         const prevClients = get().clients
+        const prevMembers = get().squadMembers
         set((st) => ({
+          squadMembers: st.squadMembers.filter((m) => m.squad_id !== id),
           squads: st.squads.filter((q) => q.id !== id),
           clients: st.clients.map((c) => (c.squadId === id ? { ...c, squadId: undefined } : c)),
         }))
         const { error } = await supabase.from('squads').delete().eq('id', id)
-        if (error) { set({ squads: prev, clients: prevClients }); useToastStore.getState().addToast(error.message) }
+        if (error) { set({ squads: prev, clients: prevClients, squadMembers: prevMembers }); useToastStore.getState().addToast(error.message) }
+      },
+
+      async setSquadPeople(squadId, userIds) {
+        const current = get().squadMembers.filter((m) => m.squad_id === squadId).map((m) => m.user_id)
+        await saveSquadMembers(
+          userIds.filter((u) => !current.includes(u)).map((user_id) => ({ squad_id: squadId, user_id })),
+          current.filter((u) => !userIds.includes(u)).map((user_id) => ({ squad_id: squadId, user_id })),
+        )
+      },
+
+      async setPersonSquads(userId, squadIds) {
+        const current = get().squadMembers.filter((m) => m.user_id === userId).map((m) => m.squad_id)
+        await saveSquadMembers(
+          squadIds.filter((q) => !current.includes(q)).map((squad_id) => ({ squad_id, user_id: userId })),
+          current.filter((q) => !squadIds.includes(q)).map((squad_id) => ({ squad_id, user_id: userId })),
+        )
       },
 
       async updateProfileFunctions(id, functions) {

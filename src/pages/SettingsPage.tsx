@@ -11,7 +11,8 @@ import { DateFormat, Workdays, IncidentTemplate, Probability, IncidentStatus } f
 import { Button } from '@/components/ui/Button'
 import { Input, Field, Select, Textarea } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
-import { UsersManagementPanel } from '@/pages/UsersPage'
+import { PeoplePanel } from '@/pages/UsersPage'
+import { SquadsPanel } from '@/components/people/SquadsPanel'
 import { TimeOffRulesForm } from '@/components/timeoff/TimeOffRulesForm'
 import RichTextInput from '@/components/editor/RichTextInput'
 
@@ -169,7 +170,7 @@ export default function SettingsPage() {
     ...(isAdmin ? [{ id: 'timeoff' as const, label: 'Férias e folgas' }] : []),
     { id: 'squads', label: 'Squads' },
     { id: 'templates', label: 'Templates' },
-    ...(isAdmin ? [{ id: 'users' as const, label: 'Usuários' }] : []),
+    { id: 'users', label: 'Pessoas' },
     { id: 'archived', label: `Arquivados${archivedCount ? ` (${archivedCount})` : ''}` },
   ]
 
@@ -429,9 +430,13 @@ export default function SettingsPage() {
         </>
       )}
 
-      {tab === 'squads' && <SquadsPanel />}
+      {tab === 'squads' && (
+        <Section title="Squads" description={`Carteiras do time no playbook de OE. A conta é ligada ao squad na página do cliente; as pessoas, ${isAdmin ? 'aqui ou na aba Pessoas.' : 'por um administrador.'}`}>
+          <SquadsPanel />
+        </Section>
+      )}
 
-      {tab === 'users' && isAdmin && <UsersManagementPanel />}
+      {tab === 'users' && <PeoplePanel />}
 
       {tab === 'archived' && (
         <Section title="Arquivados" description="Projetos arquivados, clientes arquivados e incidentes fechados — restaure ou reabra a qualquer momento.">
@@ -535,34 +540,5 @@ export default function SettingsPage() {
         </div>
       </Modal>
     </div>
-  )
-}
-
-/** Squads do playbook de OE: cada conta pertence a um squad (carteira). */
-function SquadsPanel() {
-  const { squads, clients, createSquad, deleteSquad } = useAppStore()
-  const [name, setName] = useState('')
-  return (
-    <Section title="Squads" description="Carteiras do time no playbook de OE. Cada conta é ligada a um squad na página do cliente.">
-      <div className="space-y-2 mb-4">
-        {squads.length === 0 && <p className="text-sm text-[var(--text-tertiary)]">Nenhum squad cadastrado.</p>}
-        {squads.map((q) => {
-          const count = clients.filter((c) => c.squadId === q.id).length
-          return (
-            <div key={q.id} className="flex items-center justify-between p-3 bg-[var(--surface-subtle)] rounded-[var(--radius-lg)] border border-[var(--border-default)]">
-              <div>
-                <p className="text-sm font-medium text-[var(--text-primary)]">{q.name}</p>
-                <p className="text-xs text-[var(--text-tertiary)]">{count} conta{count !== 1 ? 's' : ''}</p>
-              </div>
-              <Button size="sm" variant="secondary" onClick={() => { if (window.confirm(`Excluir o squad "${q.name}"? As contas ficam sem squad.`)) deleteSquad(q.id) }}>Excluir</Button>
-            </div>
-          )
-        })}
-      </div>
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); createSquad(name); setName('') }}>
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome do squad" />
-        <Button size="sm" type="submit" disabled={!name.trim()}>Adicionar</Button>
-      </form>
-    </Section>
   )
 }

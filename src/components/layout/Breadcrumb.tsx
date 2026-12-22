@@ -42,7 +42,7 @@ export function Breadcrumb() {
     if (pathname.startsWith('/settings/templates')) return [{ label: t('nav.settings'), to: '/settings' }, { label: 'Template' }]
     if (pathname === '/guide') return [{ label: t('nav.guide') }]
     if (pathname === '/import') return [{ label: 'Importação' }]
-    if (pathname === '/users') return [{ label: 'Usuários' }]
+    if (pathname === '/users') return [{ label: 'Pessoas' }]
     return []
   }, [pathname, t, clients, groups, projects, incidents, retros, resolvedId])
 

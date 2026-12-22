@@ -336,12 +336,14 @@ const SECTIONS: Section[] = [
   },
   {
     id: 'users',
-    title: 'Usuários (administradores)',
-    summary: 'Papéis, convites e revogação de acesso.',
+    title: 'Pessoas, squads e organograma',
+    summary: 'Cargos, líderes, squads, papéis, convites e revogação de acesso.',
     icon: <UsersGroupIcon className="w-5 h-5" />,
     content: (
       <>
-        <p>Visível só pra quem tem papel de <strong>admin</strong>. Mostra todo mundo que já entrou no sistema, com opção de trocar o papel (admin/membro) ou revogar o acesso de alguém.</p>
+        <p>Em <strong>Configurações, aba Pessoas</strong>, todo o time vê o <strong>organograma</strong> da área. Ele é montado pelo líder de cada pessoa e mostra cargo e squads. Use "Destacar squad" para ver só as pessoas de um squad. Quem teve o acesso revogado não aparece.</p>
+        <p><strong>Administradores</strong> também veem a lista. Clique em uma pessoa, na lista ou no organograma, para definir cargo, líder, squads, função no playbook e papel (admin/membro), ou para revogar o acesso. "Salvar e próxima" ajuda a preencher várias em sequência. O líder também aprova férias e folgas.</p>
+        <p>Na aba <strong>Squads</strong>, administradores escolhem as pessoas de cada squad. Uma pessoa pode estar em mais de um. As contas são ligadas ao squad na página do cliente.</p>
         <p>Dá pra convidar alguém antes mesmo do primeiro login, informando e-mail, nome e papel — quando essa pessoa entrar com Google usando esse e-mail, o nome e o papel do convite já são aplicados automaticamente.</p>
         <p>O acesso em si continua liberado por domínio de e-mail corporativo — o convite só define nome/papel com antecedência, não é obrigatório pra alguém conseguir entrar.</p>
       </>
