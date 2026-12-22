@@ -4,14 +4,14 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Field, Input } from '@/components/ui/Input'
-import { personName } from '@/utils/orgTree'
+import { byTitle, groupAccounts, personName } from '@/utils/orgTree'
 import type { Squad } from '@/types'
 
 interface Item { id: string; label: string; sublabel?: string }
 
 const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
-/** Lista com busca e caixas de seleção. Quem já estava marcado ao abrir vem primeiro. */
+/** Lista com busca e caixas de seleção. O que já estava marcado ao abrir vem primeiro; no mais, segue a ordem recebida. */
 function PickList({ title, items, values, onChange, empty }: { title: string; items: Item[]; values: string[]; onChange: (ids: string[]) => void; empty: string }) {
   const [query, setQuery] = useState('')
   const [first] = useState(() => new Set(values))
@@ -19,7 +19,7 @@ function PickList({ title, items, values, onChange, empty }: { title: string; it
     const q = fold(query.trim())
     return items
       .filter((i) => !q || fold(`${i.label} ${i.sublabel ?? ''}`).includes(q))
-      .sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)) || a.label.localeCompare(b.label))
+      .sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)))
   }, [items, query, first])
   return (
     <div className="min-w-0">
@@ -50,7 +50,7 @@ function PickList({ title, items, values, onChange, empty }: { title: string; it
 
 /** Squad novo (sem `squad`) ou existente: nome, contas e, para administradores, pessoas. Nada é gravado até Salvar. */
 export function SquadModal({ squad, onClose }: { squad?: Squad; onClose: () => void }) {
-  const { squads, squadMembers, teamDirectory, clients, createSquad, deleteSquad, renameSquad, setSquadPeople, setSquadClients } = useAppStore()
+  const { squads, squadMembers, teamDirectory, clients, clientGroups, createSquad, deleteSquad, renameSquad, setSquadPeople, setSquadClients } = useAppStore()
   const isAdmin = useAuthStore((s) => s.profile?.role === 'admin')
   const [name, setName] = useState(squad?.name ?? '')
   const [people, setPeople] = useState(() => squadMembers.filter((m) => m.squad_id === squad?.id).map((m) => m.user_id))
@@ -58,15 +58,16 @@ export function SquadModal({ squad, onClose }: { squad?: Squad; onClose: () => v
   const [saving, setSaving] = useState(false)
 
   const peopleItems = useMemo(
-    () => teamDirectory.filter((p) => p.active || people.includes(p.id)).map((p) => ({ id: p.id, label: personName(p), sublabel: p.job_title ?? undefined })),
+    () => teamDirectory.filter((p) => p.active || people.includes(p.id)).sort(byTitle).map((p) => ({ id: p.id, label: personName(p), sublabel: p.job_title ?? undefined })),
     [teamDirectory, people],
   )
   const accountItems = useMemo(
-    () => clients.map((c) => {
+    () => groupAccounts(clients, clientGroups).flatMap((g) => g.accounts.map((c) => {
       const other = c.squadId && c.squadId !== squad?.id ? squads.find((q) => q.id === c.squadId) : undefined
-      return { id: c.id, label: c.name, sublabel: other && (accounts.includes(c.id) ? `Sai de ${other.name}` : `Hoje em ${other.name}`) }
-    }),
-    [clients, squads, squad?.id, accounts],
+      const move = other && (accounts.includes(c.id) ? `Sai de ${other.name}` : `Hoje em ${other.name}`)
+      return { id: c.id, label: c.name, sublabel: [g.name, move].filter(Boolean).join(' · ') || undefined }
+    })),
+    [clients, clientGroups, squads, squad?.id, accounts],
   )
 
   async function save() {
