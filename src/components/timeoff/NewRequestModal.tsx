@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Field, Input, Textarea } from '@/components/ui/Input'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import type { TimeOffKind, TimeOffPeriod, TimeOffPreview } from '@/types/timeOff'
-import { DAY_LABEL, fmtDays, fmtSigned, isAbsenceKind, KIND_LABEL, PERIOD_LABEL } from '@/utils/timeOff'
+import { DAY_LABEL, effectiveKind, fmtDays, fmtSigned, isAbsenceKind, KIND_LABEL, PERIOD_LABEL } from '@/utils/timeOff'
 import { dayKind } from '@/utils/timeOffBulk'
 import { localTodayISO } from '@/utils/closeOut'
 import { ConflictList } from './ConflictList'
@@ -75,6 +75,7 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
   const realEnd = kind === 'adjustment' ? start : end || start
   const needsPeriods = kind === 'extra' || kind === 'day_off'
   const ready = !!userId && !!start && realEnd >= start && (!needsPeriods || periods.length > 0)
+  const finalKind = ready ? effectiveKind({ kind, source: 'open', startDate: start, endDate: realEnd, periods }) : kind
   const key = JSON.stringify([userId, kind, start, realEnd, periods])
 
   useEffect(() => {
@@ -110,7 +111,7 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
   async function save() {
     setSaving(true)
     const id = await submit({
-      userId, kind, startDate: start, endDate: realEnd, periods: kind === 'adjustment' ? [] : periods,
+      userId, kind: finalKind, startDate: start, endDate: realEnd, periods: kind === 'adjustment' ? [] : periods,
       amount: kind === 'adjustment' ? amount : undefined,
       clientId: kind === 'extra' ? clientId : undefined, projectId: kind === 'extra' ? projectId : undefined, description,
     })
@@ -200,6 +201,7 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
                       {kind === 'clt_vacation' ? 'Não mexe nos créditos.' : <>Vale {fmtSigned(current.data.amount)} de crédito.</>}
                     </p>
                   )}
+                  {finalKind !== kind && <p className="mt-1" style={{ color: 'var(--text-secondary)' }}>Mais de 2 dias corridos: conta como férias com créditos. Só os dias úteis descontam.</p>}
                   {kind === 'extra' && current.data.breakdown.length > 0 && (
                     <ul className="mt-1 space-y-0.5" style={{ color: 'var(--text-secondary)' }}>
                       {current.data.breakdown.slice(0, 10).map((b) => <li key={b.date}>{day(b.date)} ({DAY_LABEL[b.day]}): {b.periods.length} × 0,5 × {b.mult.toLocaleString('pt-BR')} = {fmtDays(b.value)}</li>)}
