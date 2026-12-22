@@ -30,8 +30,8 @@ export default function TimeOffPage() {
   useEffect(() => { void load() }, [load, requestId])
 
   const people = useMemo(
-    () => directory.filter((p) => p.id !== me && balances[p.id] && p.active).map((p) => ({ id: p.id, name: p.name ?? p.email ?? '—' })),
-    [directory, balances, me],
+    () => directory.filter((p) => (p.id !== me || isAdmin) && balances[p.id] && p.active).map((p) => ({ id: p.id, name: p.name ?? p.email ?? '—' })),
+    [directory, balances, me, isAdmin],
   )
   const hasTeam = isAdmin || people.length > 0
   const tab = params.get('tab') === 'team' && hasTeam ? 'team' : 'me'

@@ -115,6 +115,13 @@ select fails($$delete from settings$$, 'Apenas administradores');
 select login('a'); insert into settings (key, value) values ('config', '{"holidays":["2030-01-02"]}') on conflict (key) do update set value = excluded.value;
 select eq((select value -> 'holidays' from settings), '["2030-01-02"]'::jsonb, 'admin muda feriados');
 
+-- 20261223: intervalo que passa por dia útil soma só o que conta; extra do próprio admin já nasce aprovado
+update time_off_rules set weekday_mult = 1.5;
+select eq((time_off_preview(u('a'), 'extra', '2030-05-03', '2030-05-05', '{morning,afternoon}') ->> 'amount')::numeric, 4.0, 'sexta a domingo, dia inteiro');
+select eq((time_off_preview(u('a'), 'extra', '2030-05-03', '2030-05-05', '{morning,afternoon,night}') ->> 'amount')::numeric, 6.75, 'sexta a domingo, com noites');
+select time_off_submit(u('a'), 'extra', '2030-05-03', '2030-05-05', '{morning,afternoon}', null, null, null, 'virada');
+select eq((select status from time_off_requests where user_id = u('a') and kind = 'extra'), 'approved', 'extra do admin aprovado');
+
 -- anônimo não entra
 reset role; set role anon; select fails($$select time_off_balances()$$, 'permission'); select fails($$select * from time_off_absences('2030-01-01','2030-01-31')$$, 'permission');
 reset role;

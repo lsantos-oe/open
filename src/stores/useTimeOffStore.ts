@@ -58,9 +58,12 @@ async function fetchAll(page: (from: number, to: number) => PromiseLike<{ data: 
   }
 }
 
+export const NO_REASON = 'Sem justificativa'
+
 const rpcSubmit = (input: TimeOffInput) => supabase.rpc('time_off_submit', {
   p_user: input.userId, p_kind: input.kind, p_start: input.startDate, p_end: input.endDate, p_periods: input.periods,
-  p_amount: input.amount ?? null, p_client: input.clientId || null, p_project: input.projectId || null, p_description: input.description ?? null,
+  p_amount: input.amount ?? null, p_client: input.clientId || null, p_project: input.projectId || null, // o banco pede um texto no ajuste; na tela, a justificativa é opcional
+  p_description: input.description?.trim() || (input.kind === 'adjustment' ? NO_REASON : null),
 })
 
 const isoIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)

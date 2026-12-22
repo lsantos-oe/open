@@ -39,7 +39,7 @@ function RequestRow({ r, onOpen }: { r: TimeOffRequest; onOpen: (id: string) => 
 
 /** Painel de uma pessoa: o próprio ou o de um liderado. */
 export function PersonPanel({ userId, onOpen }: { userId: string; onOpen: (id: string) => void }) {
-  const { day, nameOf } = useTimeOffContext()
+  const { day, nameOf, adjustmentLabel } = useTimeOffContext()
   const { requests, ledger, balances } = useTimeOffStore()
   const today = localTodayISO()
   const mine = useMemo(() => requests.filter((r) => r.userId === userId), [requests, userId])
@@ -79,7 +79,7 @@ export function PersonPanel({ userId, onOpen }: { userId: string; onOpen: (id: s
                 return (
                   <tr key={l.id} onClick={() => onOpen(l.requestId)} className="cursor-pointer hover:bg-[var(--surface-subtle)]">
                     <td className="py-2 pr-3 whitespace-nowrap" style={{ color: 'var(--text-secondary)' }}>{day(l.effectiveDate)}{l.effectiveDate > today && <Badge size="sm" className="ml-1.5">previsto</Badge>}</td>
-                    <td className="py-2 pr-3" style={{ color: 'var(--text-primary)' }}>{l.isReversal && 'Estorno: '}{r ? KIND_LABEL[r.kind] : '—'}{r?.description && <span className="block text-[12px]" style={{ color: 'var(--text-tertiary)' }}>{r.description}</span>}</td>
+                    <td className="py-2 pr-3" style={{ color: 'var(--text-primary)' }}>{l.isReversal && 'Estorno: '}{!r ? '—' : r.kind === 'adjustment' ? adjustmentLabel(r) : KIND_LABEL[r.kind]}{r?.description && <span className="block text-[12px]" style={{ color: 'var(--text-tertiary)' }}>{r.description}</span>}</td>
                     <td className="py-2 pr-3" style={{ color: 'var(--text-secondary)' }}>{r && requestWhen(r, day)}</td>
                     <td className="py-2 pr-3" style={{ color: 'var(--text-secondary)' }}>{nameOf(l.createdBy)}</td>
                     <td className="py-2 text-right font-medium whitespace-nowrap" style={{ color: amountColor(l.amount) }}>{fmtSigned(l.amount)}</td>

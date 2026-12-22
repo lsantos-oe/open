@@ -119,7 +119,7 @@ export function rowProblem(r: BulkRow, holidays: string[], workdays: Workdays): 
   } else if (dayKind(r.date, holidays, workdays) === 'weekday' && (r.periods.length !== 1 || r.periods[0] !== 'night')) {
     return 'Em dia útil, só a noite conta'
   }
-  return r.reason.trim() ? null : 'Informe o motivo'
+  return r.reason.trim() || r.mode === 'days' ? null : 'Informe o motivo'
 }
 
 /** Sem valor preenchido: não entra no lançamento. Uma linha colada com algo não lido continua valendo, para ser corrigida. */

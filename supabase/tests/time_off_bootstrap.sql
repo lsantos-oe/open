@@ -1,5 +1,5 @@
 -- Testes de permissão e cálculo de 20261222_time_off.sql. Só para um Postgres local e descartável:
---   psql -d teste -f supabase/tests/time_off_bootstrap.sql -f supabase/migrations/20261222_time_off.sql -f supabase/tests/time_off.sql
+--   psql -d teste -f supabase/tests/time_off_bootstrap.sql -f supabase/migrations/20261222_time_off.sql -f supabase/migrations/20261223_time_off_creditos.sql -f supabase/tests/time_off.sql
 create role anon; create role authenticated; create role service_role;
 grant usage on schema public to anon,authenticated;
 alter default privileges in schema public grant all on tables to anon,authenticated;

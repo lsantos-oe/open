@@ -25,10 +25,15 @@ export function useTimeOffContext() {
     (r: Pick<TimeOffRequest, 'userId' | 'kind' | 'startDate' | 'endDate'>): AbsenceConflict[] => (isAbsenceKind(r.kind) ? findConflicts(work, directory, r.userId, r.startDate, r.endDate) : []),
     [work, directory],
   )
+  /** "Crédito adicionado pelo líder", como aparece no extrato. */
+  const adjustmentLabel = useCallback((r: TimeOffRequest) => {
+    const byLeader = directory.find((d) => d.id === r.userId)?.leader_id === r.createdBy
+    return `Crédito ${r.amount < 0 ? 'descontado' : 'adicionado'} ${byLeader ? 'pelo líder' : 'por administrador'}`
+  }, [directory])
   /** Tarefas da ausência que ninguém decidiu ainda ("manter" conta como decisão). */
   const undecidedOf = useCallback(
     (r: TimeOffRequest) => conflictsOf(r).filter((c) => !decisions.some((d) => d.requestId === r.id && d.entryId === c.entry.id && d.decision === 'keep')),
     [conflictsOf, decisions],
   )
-  return { directory, work, me, isAdmin, day, nameOf, canApprove, conflictsOf, undecidedOf }
+  return { directory, work, me, isAdmin, day, nameOf, canApprove, conflictsOf, undecidedOf, adjustmentLabel }
 }

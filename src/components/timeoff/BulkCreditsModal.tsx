@@ -22,7 +22,7 @@ const MAX_ROWS = 300
 
 /** Vários créditos de uma vez: digitando na tabela ou colando do Excel. */
 export function BulkCreditsModal({ onClose }: { onClose: () => void }) {
-  const { directory, me, canApprove } = useTimeOffContext()
+  const { directory, canApprove } = useTimeOffContext()
   const { rules, loadRules, submitMany } = useTimeOffStore()
   const { holidays, workdays, dateFormat } = useAppStore((s) => s.settings)
   const [rows, setRows] = useState<BulkRow[]>(() => [newRow(), newRow(), newRow()])
@@ -102,8 +102,7 @@ export function BulkCreditsModal({ onClose }: { onClose: () => void }) {
               return (
                 <tr key={r.key} data-testid="bulk-row" className="align-top">
                   <td className="p-1"><SearchableSelect value={r.userId} onChange={(userId) => change(r.key, { userId, unknownName: undefined })} options={options} placeholder={r.unknownName ?? 'Escolha'} />
-                    {problem && <p className="text-[11.5px] px-1 pt-0.5" style={{ color: 'var(--color-danger-text)' }}>{problem}</p>}
-                    {!problem && r.userId === me && r.mode === 'extra' && <p className="text-[11.5px] px-1 pt-0.5" style={{ color: 'var(--text-tertiary)' }}>Seu: fica para aprovação</p>}</td>
+                    {problem && <p className="text-[11.5px] px-1 pt-0.5" style={{ color: 'var(--color-danger-text)' }}>{problem}</p>}</td>
                   <td className="p-1"><Input type="date" className="!px-3" value={r.date} onChange={(e) => change(r.key, { date: e.target.value })} aria-label={`Data, linha ${n}`} /></td>
                   <td className="p-1"><Select className="!pl-3" value={r.mode} onChange={(e) => change(r.key, { mode: e.target.value as BulkRow['mode'], periods: e.target.value === 'extra' ? ['night'] : [] })} aria-label={`Tipo, linha ${n}`}>
                     <option value="days">Ajuste</option><option value="extra">Extra</option></Select></td>
