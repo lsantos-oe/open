@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { useToastStore } from '@/stores/useToastStore'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { syncPloomes } from '@/utils/ploomesSync'
+import { effectiveKind } from '@/utils/timeOff'
 import type {
   PloomesSyncResult, TaskDecisionKind, TimeOffAbsence, TimeOffBalance, TimeOffClt, TimeOffInput, TimeOffLedgerRow, TimeOffPreview, TimeOffRequest, TimeOffRules, TimeOffTaskDecision,
 } from '@/types/timeOff'
@@ -41,7 +42,7 @@ interface TimeOffStore {
 const toast = (message: string, kind?: 'success' | 'info') => useToastStore.getState().addToast(message, kind)
 
 function toRequest(r: any): TimeOffRequest {
-  return {
+  const request: TimeOffRequest = {
     id: r.id, userId: r.user_id, kind: r.kind, startDate: r.start_date, endDate: r.end_date,
     periods: r.periods ?? [], amount: Number(r.amount), breakdown: r.breakdown ?? [],
     clientId: r.client_id ?? undefined, projectId: r.project_id ?? undefined, description: r.description ?? undefined,
@@ -49,6 +50,7 @@ function toRequest(r: any): TimeOffRequest {
     decidedBy: r.decided_by ?? undefined, decidedAt: r.decided_at ?? undefined, decisionNote: r.decision_note ?? undefined,
     cancelledBy: r.cancelled_by ?? undefined, cancelledAt: r.cancelled_at ?? undefined, cancelNote: r.cancel_note ?? undefined,
   }
+  return { ...request, kind: effectiveKind(request) }
 }
 
 /** O PostgREST devolve no máximo 1.000 linhas por vez. */

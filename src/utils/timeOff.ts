@@ -1,4 +1,4 @@
-import { parseISO } from 'date-fns'
+import { differenceInCalendarDays, parseISO } from 'date-fns'
 import type { Entry, Incident, Phase, Project, ProjectCycle, Workdays } from '@/types'
 import type { TimeOffAbsence, TimeOffDayKind, TimeOffKind, TimeOffPeriod, TimeOffRequest, TimeOffStatus } from '@/types/timeOff'
 import type { BadgeVariant } from '@/components/ui/Badge'
@@ -33,6 +33,13 @@ export const usesCredits = (r: Labeled) => r.kind !== 'clt_vacation' && r.source
 
 export const isAbsenceKind = (k: TimeOffKind) => k === 'day_off' || k === 'credit_vacation' || k === 'clt_vacation'
 
+/** Folga com créditos de dia inteiro por mais de 2 dias corridos conta como férias com créditos. O desconto é o mesmo: só dias úteis. */
+export function effectiveKind(r: Pick<TimeOffRequest, 'kind' | 'source' | 'startDate' | 'endDate' | 'periods'>): TimeOffKind {
+  const fullDay = r.periods.includes('morning') && r.periods.includes('afternoon')
+  const long = differenceInCalendarDays(parseISO(r.endDate), parseISO(r.startDate)) >= 2
+  return r.kind === 'day_off' && r.source === 'open' && fullDay && long ? 'credit_vacation' : r.kind
+}
+
 const num = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
 /** "1,5 dia", "2 dias", "-0,5 dia" */
 export function fmtDays(n: number): string {
@@ -40,6 +47,12 @@ export function fmtDays(n: number): string {
 }
 /** Com sinal: "+2 dias", "-0,5 dia" */
 export const fmtSigned = (n: number) => `${n > 0 ? '+' : ''}${fmtDays(n)}`
+
+/** De qual saldo saem os dias de uma ausência. Férias CLT contam dias corridos; créditos, só os úteis. */
+export function absenceSource(r: Pick<TimeOffRequest, 'kind' | 'source' | 'startDate' | 'endDate' | 'amount'>): string {
+  if (r.kind === 'clt_vacation') return `${fmtDays(differenceInCalendarDays(parseISO(r.endDate), parseISO(r.startDate)) + 1)} das férias CLT`
+  return usesCredits(r) ? `${fmtDays(Math.abs(r.amount))} dos créditos` : 'DayOff, não desconta saldo'
+}
 
 export function periodsText(periods: TimeOffPeriod[]): string {
   if (periods.length === 0) return ''

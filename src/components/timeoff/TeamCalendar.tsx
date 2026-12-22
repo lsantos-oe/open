@@ -28,15 +28,15 @@ export function TeamCalendar({ people, onOpen }: { people: { id: string; name: s
 
   return (
     <Card title="Calendário da equipe" extra={
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         <Button size="sm" variant="ghost" onClick={() => setMonth(addMonths(month, -1))} aria-label="Mês anterior">‹</Button>
-        <span className="text-[13px] font-medium w-36 text-center" style={{ color: 'var(--text-primary)' }}>{format(month, "MMMM 'de' yyyy", { locale: ptBR })}</span>
+        <span className="text-[13px] font-medium min-w-0 sm:w-36 text-center" style={{ color: 'var(--text-primary)' }}>{format(month, "MMMM 'de' yyyy", { locale: ptBR })}</span>
         <Button size="sm" variant="ghost" onClick={() => setMonth(addMonths(month, 1))} aria-label="Próximo mês">›</Button>
       </div>}>
-      <div className="overflow-x-auto">
+      <div className="oe-scroll-x">
         <table className="w-full text-[11.5px]" style={{ borderCollapse: 'separate', borderSpacing: 1, minWidth: 820 }}>
           <thead><tr>
-            <th />
+            <th className="sticky left-0" style={{ background: 'var(--surface-card)' }} />
             {days.map((d) => <th key={d.iso} title={d.holiday} className="font-medium text-center" style={{ width: 22, color: d.iso === today ? 'var(--oe-primary)' : 'var(--text-tertiary)' }}><span className="block" style={{ opacity: 0.7 }}>{WEEK[d.w]}</span>{d.n}</th>)}
           </tr></thead>
           <tbody>
@@ -44,7 +44,7 @@ export function TeamCalendar({ people, onOpen }: { people: { id: string; name: s
               const own = live.filter((r) => r.userId === p.id)
               return (
                 <tr key={p.id}>
-                  <td className="pr-2 truncate text-[12.5px]" style={{ maxWidth: 150, color: 'var(--text-primary)' }} title={p.name}>{p.name}</td>
+                  <td className="sticky left-0 pr-2 truncate text-[12.5px]" style={{ maxWidth: 130, background: 'var(--surface-card)', color: 'var(--text-primary)' }} title={p.name}>{p.name}</td>
                   {days.map((d) => {
                     const hits = own.filter((r) => r.startDate <= d.iso && r.endDate >= d.iso && (r.kind === 'extra' || r.kind === 'clt_vacation' || !d.off))
                     const r = hits.find((x) => isAbsenceKind(x.kind)) ?? hits[0]

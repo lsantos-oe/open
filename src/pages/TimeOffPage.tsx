@@ -64,7 +64,7 @@ export default function TimeOffPage() {
   }
 
   return (
-    <div className="p-8 max-w-screen-xl mx-auto">
+    <div className="px-4 pt-6 pb-24 sm:px-8 sm:pt-8 max-w-screen-xl mx-auto">
       <div className="flex items-center gap-2 mb-6 flex-wrap">
         <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{t('nav.timeOff')}</h1>
         <div className="flex-1" />
@@ -93,8 +93,8 @@ export default function TimeOffPage() {
         <Card title="Quem estará ausente nos próximos 30 dias">
           {away.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--text-tertiary)' }}>Ninguém do time tem ausência marcada.</p> : (
             <ul className="space-y-1.5">{away.map((a, i) => (
-              <li key={i} className="flex justify-between gap-3 text-[13px]"><span style={{ color: 'var(--text-primary)' }}>{nameOf(a.userId)}</span>
-                <span style={{ color: 'var(--text-secondary)' }}>{a.startDate === a.endDate ? day(a.startDate) : `${day(a.startDate)} a ${day(a.endDate)}`}{a.periods.length === 1 ? `, ${periodsText(a.periods)}` : ''}</span></li>
+              <li key={i} className="flex justify-between gap-3 text-[13px]"><span className="min-w-0" style={{ color: 'var(--text-primary)' }}>{nameOf(a.userId)}</span>
+                <span className="text-right" style={{ color: 'var(--text-secondary)' }}>{a.startDate === a.endDate ? day(a.startDate) : `${day(a.startDate)} a ${day(a.endDate)}`}{a.periods.length === 1 ? `, ${periodsText(a.periods)}` : ''}</span></li>
             ))}</ul>
           )}
         </Card>

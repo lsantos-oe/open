@@ -226,6 +226,13 @@
 .oe-kanban::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
 .oe-kanban::-webkit-scrollbar-track { background: transparent; }
 
+/* Tabelas largas: rolam dentro do próprio card, com a barra sempre visível. */
+.oe-scroll-x {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
 /* Caixa padrão: só um tom de fundo e cantos suaves — sem borda nem sombra. */
 /* Campo com sugestões (datalist): sem a seta nativa do Chrome */
 input[list]::-webkit-calendar-picker-indicator { display: none !important; }

@@ -90,7 +90,7 @@ export function BulkCreditsModal({ onClose }: { onClose: () => void }) {
         <p className="text-[12.5px] mb-3" style={{ color: 'var(--text-secondary)' }}>
           Digite ou cole do Excel, nesta ordem: <strong>pessoa, data, dias ou período, motivo</strong>. Dias somam ou descontam direto (1,5 ou -1). Período (noite, manhã, dia inteiro) entra como trabalho extra, calculado pela regra do dia.
         </p>
-        <table className="w-full text-[13px]" style={{ tableLayout: 'fixed' }}>
+        <div className="oe-scroll-x"><table className="w-full min-w-[840px] text-[13px]" style={{ tableLayout: 'fixed' }}>
           <thead><tr style={{ color: 'var(--text-tertiary)' }}>
             {([['Pessoa', '23%'], ['Data', 148], ['Tipo', 128], ['Dias ou período', 142], ['Motivo', undefined], ['', 76], ['', 24]] as const).map(([h, w], i) => <th key={i} className="text-left font-medium pb-1 px-1" style={{ width: w }}>{h}</th>)}
           </tr></thead>
@@ -116,7 +116,7 @@ export function BulkCreditsModal({ onClose }: { onClose: () => void }) {
               )
             })}
           </tbody>
-        </table>
+        </table></div>
         <div className="flex gap-2 mt-2">
           <Button size="sm" variant="ghost" onClick={() => setRows((s) => [...s, newRow({ date: s[s.length - 1]?.date ?? '' })])}>+ Linha</Button>
           <Button size="sm" variant="ghost" onClick={onePerPerson}>Uma linha por pessoa</Button>
