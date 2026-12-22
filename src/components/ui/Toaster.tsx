@@ -24,7 +24,7 @@ export function Toaster() {
           onClick={() => removeToast(toast.id)}
           style={{
             background: toast.type === 'error' ? 'var(--color-danger-text, #ef4444)' : 'var(--surface-card)',
-            color: 'white',
+            color: toast.type === 'error' ? 'white' : 'var(--text-primary)',
             borderRadius: 'var(--radius-md)',
             padding: '10px 14px',
             fontSize: 13,

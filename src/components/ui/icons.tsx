@@ -309,3 +309,13 @@ export function RetroIcon({ className = 'w-4 h-4' }: { className?: string }) {
     </svg>
   )
 }
+
+export function TimeOffIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="3.2" width="12" height="10.8" rx="2" />
+      <path d="M5.2 1.8v2.6M10.8 1.8v2.6M2 6.8h12" />
+      <path d="M6.2 10.4l1.3 1.3 2.5-2.6" />
+    </svg>
+  )
+}

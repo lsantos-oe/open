@@ -94,6 +94,8 @@ export interface DbProfile {
   active: boolean
   /** Funções de trabalho (FDE, FDE Operador…). Ausente antes da migração do playbook. */
   functions?: UserFunction[] | null
+  /** Líder da pessoa (férias, folgas e créditos). Ausente antes da migração 20261222. */
+  leader_id?: string | null
   created_at: string | null
   /** ID numérico do Discord (alertas por DM). Só a Edge Function discord-link grava. */
   discord_user_id?: string | null

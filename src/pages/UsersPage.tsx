@@ -13,6 +13,7 @@ import { FilterMenu } from '@/components/ui/FilterMenu'
 import { ColumnsMenu } from '@/components/ui/ColumnsMenu'
 import { SortableHeader } from '@/components/ui/SortableHeader'
 import { MultiSelect } from '@/components/ui/MultiSelect'
+import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { UsersGroupIcon } from '@/components/ui/icons'
 import { useSort } from '@/hooks/useSort'
@@ -25,6 +26,7 @@ const COLUMNS: ColumnDef[] = [
   { key: 'email', label: 'E-mail' },
   { key: 'role', label: 'Papel' },
   { key: 'functions', label: 'Função' },
+  { key: 'leader', label: 'Líder' },
   { key: 'status', label: 'Status' },
 ]
 
@@ -32,7 +34,7 @@ const COLUMNS: ColumnDef[] = [
  *  reused as-is by the standalone /users route and by the "Usuários" tab in Configurações. */
 export function UsersManagementPanel() {
   const { t } = useTranslation()
-  const { teamDirectory, invitedUsers, inviteUser, deleteInvite, updateProfileRole, setProfileActive, updateProfileFunctions } = useAppStore()
+  const { teamDirectory, invitedUsers, inviteUser, deleteInvite, updateProfileRole, updateProfileLeader, setProfileActive, updateProfileFunctions } = useAppStore()
   const isAdmin = useAuthStore((s) => s.profile?.role === 'admin')
   const { user } = useAuthStore()
 
@@ -143,6 +145,11 @@ export function UsersManagementPanel() {
                   Função
                 </th>
               )}
+              {isVisible('leader') && (
+                <th className="text-left px-4 py-2 font-medium" style={{ color: 'var(--text-tertiary)' }} title="Aprova férias, folgas e créditos desta pessoa">
+                  Líder
+                </th>
+              )}
               {isVisible('status') && (
                 <th className="text-left px-4 py-2 font-medium" style={{ color: 'var(--text-tertiary)' }}>
                   <SortableHeader label="Status" field="status" sortField={sortField} sortDir={sortDir} onSort={toggleSort} />
@@ -186,6 +193,18 @@ export function UsersManagementPanel() {
                         options={USER_FUNCTIONS.map((f) => ({ id: f.id, label: f.label }))}
                         placeholder="—"
                         disabled={!isAdmin && !isSelf}
+                      />
+                    </td>
+                  )}
+                  {isVisible('leader') && (
+                    <td className="px-4 py-3" style={{ minWidth: 180 }}>
+                      <SearchableSelect
+                        value={p.leader_id ?? ''}
+                        onChange={(id) => { if (id !== (p.leader_id ?? '')) updateProfileLeader(p.id, id || null) }}
+                        options={teamDirectory.filter((l) => l.id !== p.id && (l.active || l.id === p.leader_id)).map((l) => ({ id: l.id, label: l.name ?? l.email ?? '—' }))}
+                        emptyOptionLabel="Sem líder"
+                        placeholder="Sem líder"
+                        disabled={!isAdmin}
                       />
                     </td>
                   )}

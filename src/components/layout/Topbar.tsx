@@ -215,6 +215,7 @@ export function Topbar() {
               </div>
               <div style={{ height: 1, background: 'var(--border-soft)', margin: '2px 4px 4px' }} />
               <button onClick={() => { setShowMenu(false); setShowEditProfile(true) }} className={item} style={{ color: 'var(--text-primary)' }}>Editar perfil</button>
+              <button onClick={() => { setShowMenu(false); navigate('/time-off') }} className={item} style={{ color: 'var(--text-primary)' }}>Férias e folgas</button>
               <button onClick={() => { setShowMenu(false); signOut() }} className={item} style={{ color: 'var(--color-danger-text)' }}>Sair</button>
             </div>
           )}

@@ -24,6 +24,8 @@ Ferramenta interna do time de Onboarding/Expansão (OE) da Ploomes para planejar
 - **Sustentação** — chamados/incidentes, reaproveitando o mesmo motor de tarefas dos projetos.
 - **Tarefas** — visão cruzada de tudo (projeto + incidente + solta) num board só.
 
+**Férias e folgas** (`/time-off`, dez/2026): créditos em dias por período trabalhado além do normal, folgas, férias (com créditos ou CLT) e aprovação pelo líder (`profiles.leader_id`) ou admin. As regras e os cálculos ficam no banco (`supabase/migrations/20261222_time_off.sql`, testes em `supabase/tests/`); a tela resolve as tarefas que caem na ausência (`src/utils/timeOff.ts`).
+
 Mais um **Assistente de IA** embarcado (chat com tool-calling sobre os dados do app) e gestão de **Usuários** (papéis, convites).
 
 **Stack**: React 18 + TypeScript (strict) + Vite + Tailwind + Zustand + react-router-dom + Supabase JS (Postgres, Auth, Storage, uma Edge Function). SPA client-only — não há backend próprio além dessa única Edge Function; toda regra de negócio roda no navegador.

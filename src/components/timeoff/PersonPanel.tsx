@@ -1,0 +1,102 @@
+import { ReactNode, useMemo } from 'react'
+import { Badge } from '@/components/ui/Badge'
+import { useTimeOffStore } from '@/stores/useTimeOffStore'
+import type { TimeOffRequest } from '@/types/timeOff'
+import { fmtDays, fmtSigned, isAbsenceKind, KIND_LABEL, requestWhen, STATUS_STYLE } from '@/utils/timeOff'
+import { localTodayISO } from '@/utils/closeOut'
+import { useTimeOffContext } from './useTimeOffContext'
+
+export function Card({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="oe-card p-5 mb-4">
+      <div className="flex items-center justify-between gap-2 mb-3"><h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</h2>{extra}</div>
+      {children}
+    </section>
+  )
+}
+const Empty = ({ children }: { children: ReactNode }) => <p className="text-[13px]" style={{ color: 'var(--text-tertiary)' }}>{children}</p>
+export const amountColor = (n: number) => (n > 0 ? 'var(--color-success-text)' : n < 0 ? 'var(--color-danger-text)' : 'var(--text-tertiary)')
+
+/** Aviso de tarefas ainda sem decisão numa ausência aprovada. */
+export function UndecidedBadge({ request }: { request: TimeOffRequest }) {
+  const { undecidedOf } = useTimeOffContext()
+  const n = request.status === 'approved' && request.endDate >= localTodayISO() ? undecidedOf(request).length : 0
+  return n > 0 ? <Badge size="sm" variant="yellow">{n} {n === 1 ? 'tarefa' : 'tarefas'} sem decisão</Badge> : null
+}
+
+function RequestRow({ r, onOpen }: { r: TimeOffRequest; onOpen: (id: string) => void }) {
+  const { day } = useTimeOffContext()
+  return (
+    <button onClick={() => onOpen(r.id)} className="w-full text-left flex items-center gap-3 py-2 px-2 -mx-2 rounded-[var(--radius-md)] hover:bg-[var(--surface-subtle)]">
+      <span className="flex-1 min-w-0">
+        <span className="block text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{KIND_LABEL[r.kind]} <UndecidedBadge request={r} /></span>
+        <span className="block text-[12px] truncate" style={{ color: 'var(--text-tertiary)' }}>{requestWhen(r, day)}{r.description ? ` · ${r.description}` : ''}</span>
+      </span>
+      {r.kind !== 'clt_vacation' && <span className="text-[13px] font-medium shrink-0" style={{ color: amountColor(r.amount) }}>{fmtSigned(r.amount)}</span>}
+    </button>
+  )
+}
+
+/** Painel de uma pessoa: o próprio ou o de um liderado. */
+export function PersonPanel({ userId, onOpen }: { userId: string; onOpen: (id: string) => void }) {
+  const { day, nameOf } = useTimeOffContext()
+  const { requests, ledger, balances } = useTimeOffStore()
+  const today = localTodayISO()
+  const mine = useMemo(() => requests.filter((r) => r.userId === userId), [requests, userId])
+  const asc = (a: TimeOffRequest, b: TimeOffRequest) => a.startDate.localeCompare(b.startDate)
+  const pending = mine.filter((r) => r.status === 'pending').sort(asc)
+  const absences = mine.filter((r) => r.status === 'approved' && isAbsenceKind(r.kind) && r.endDate >= today).sort(asc)
+  const planned = mine.filter((r) => r.status === 'approved' && r.kind === 'extra' && r.endDate > today).sort(asc)
+  const closed = mine.filter((r) => r.status === 'rejected' || r.status === 'cancelled' || (r.status === 'approved' && r.kind === 'clt_vacation' && r.endDate < today))
+  const rows = ledger.filter((l) => l.userId === userId)
+  const byId = useMemo(() => new Map(mine.map((r) => [r.id, r])), [mine])
+  const b = balances[userId] ?? { available: 0, planned: 0, pending: 0 }
+
+  const stat = (label: string, value: string, hint: string, color?: string) => (
+    <div className="oe-card p-5"><p className="text-[12px]" style={{ color: 'var(--text-tertiary)' }}>{label}</p>
+      <p className="text-2xl font-bold my-0.5" style={{ color: color ?? 'var(--text-primary)' }}>{value}</p>
+      <p className="text-[12px]" style={{ color: 'var(--text-tertiary)' }}>{hint}</p></div>
+  )
+  return (
+    <div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+        {stat('Saldo disponível', fmtDays(b.available), 'créditos que já podem ser usados', b.available < 0 ? 'var(--color-danger-text)' : undefined)}
+        {stat('Previsto', b.planned ? fmtSigned(b.planned) : '0 dia', 'aprovado, entra quando a data chegar')}
+        {stat('Em análise', b.pending ? fmtSigned(b.pending) : '0 dia', `${pending.length} ${pending.length === 1 ? 'pedido aguarda' : 'pedidos aguardam'} aprovação`)}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-4">
+        <Card title="Próximas ausências">{absences.length ? absences.map((r) => <RequestRow key={r.id} r={r} onOpen={onOpen} />) : <Empty>Nenhuma folga ou férias marcada.</Empty>}</Card>
+        <Card title="Aguardando aprovação">{pending.length ? pending.map((r) => <RequestRow key={r.id} r={r} onOpen={onOpen} />) : <Empty>Nada em análise.</Empty>}</Card>
+      </div>
+      {planned.length > 0 && <Card title="Trabalho extra previsto">{planned.map((r) => <RequestRow key={r.id} r={r} onOpen={onOpen} />)}</Card>}
+      <Card title="Extrato de créditos">
+        {rows.length === 0 ? <Empty>Nenhum lançamento ainda.</Empty> : (
+          <div className="overflow-x-auto"><table className="w-full text-[13px]">
+            <thead><tr style={{ color: 'var(--text-tertiary)' }}>{['Entra em', 'Lançamento', 'Quando', 'Lançado por', 'Créditos'].map((h, i) => <th key={h} className={`font-medium py-1.5 pr-3 ${i === 4 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+            <tbody className="divide-y" style={{ borderColor: 'var(--border-default)' }}>
+              {rows.map((l) => {
+                const r = byId.get(l.requestId)
+                return (
+                  <tr key={l.id} onClick={() => onOpen(l.requestId)} className="cursor-pointer hover:bg-[var(--surface-subtle)]">
+                    <td className="py-2 pr-3 whitespace-nowrap" style={{ color: 'var(--text-secondary)' }}>{day(l.effectiveDate)}{l.effectiveDate > today && <Badge size="sm" className="ml-1.5">previsto</Badge>}</td>
+                    <td className="py-2 pr-3" style={{ color: 'var(--text-primary)' }}>{l.isReversal && 'Estorno: '}{r ? KIND_LABEL[r.kind] : '—'}{r?.description && <span className="block text-[12px]" style={{ color: 'var(--text-tertiary)' }}>{r.description}</span>}</td>
+                    <td className="py-2 pr-3" style={{ color: 'var(--text-secondary)' }}>{r && requestWhen(r, day)}</td>
+                    <td className="py-2 pr-3" style={{ color: 'var(--text-secondary)' }}>{nameOf(l.createdBy)}</td>
+                    <td className="py-2 text-right font-medium whitespace-nowrap" style={{ color: amountColor(l.amount) }}>{fmtSigned(l.amount)}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table></div>
+        )}
+      </Card>
+      {closed.length > 0 && (
+        <Card title="Encerrados">
+          {closed.map((r) => (
+            <div key={r.id} className="flex items-center gap-2"><div className="flex-1 min-w-0"><RequestRow r={r} onOpen={onOpen} /></div><Badge size="sm" variant={STATUS_STYLE[r.status].variant}>{r.status === 'approved' ? 'Concluído' : STATUS_STYLE[r.status].label}</Badge></div>
+          ))}
+        </Card>
+      )}
+    </div>
+  )
+}

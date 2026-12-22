@@ -36,6 +36,7 @@ export function Breadcrumb() {
     if (pathname === '/contacts') return [{ label: t('nav.contacts') }]
     if (pathname === '/retros') return [{ label: t('nav.retros') }]
     if ((m = id('/retros/:id'))) return [{ label: t('nav.retros'), to: '/retros' }, { label: retros.find((r) => r.id === m)?.title ?? '…' }]
+    if (pathname === '/time-off') return [{ label: t('nav.timeOff') }]
     if (pathname === '/settings') return [{ label: t('nav.settings') }]
     if (pathname === '/settings/assistant') return [{ label: t('nav.settings'), to: '/settings' }, { label: 'Memória do assistente' }]
     if (pathname.startsWith('/settings/templates')) return [{ label: t('nav.settings'), to: '/settings' }, { label: 'Template' }]

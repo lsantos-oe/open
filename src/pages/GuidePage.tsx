@@ -2,7 +2,7 @@ import { useState, ReactNode } from 'react'
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
 import {
   WalletIcon, PortfolioIcon, FolderIcon, SupportIcon, TasksIcon, GearIcon, UsersGroupIcon, GuideIcon,
-  RetroIcon, SearchIcon, NoteIcon, ChatBubbleIcon, SpreadsheetIcon, LinkIcon,
+  RetroIcon, TimeOffIcon, SearchIcon, NoteIcon, ChatBubbleIcon, SpreadsheetIcon, LinkIcon,
 } from '@/components/ui/icons'
 
 interface Section {
@@ -119,6 +119,22 @@ const SECTIONS: Section[] = [
         <p>Cada card pode ser ligado a <strong>projetos, incidentes ou clientes</strong>. Depois de revelados, os participantes <strong>votam</strong> nos pontos mais importantes (os mais votados sobem na lista).</p>
         <p><strong>Ações:</strong> nascem de um ponto discutido, com responsáveis, envolvidos, indicador (como saber que deu certo), meta, resultado, prazo, status, nota de resolução, subações e comentários. Quem é citado como responsável ou envolvido recebe uma notificação com link direto para a ação.</p>
         <p><strong>Follow-up:</strong> numa retro ligada a uma anterior, o painel de follow-up lista as ações da retro passada para revisar uma a uma — <em>resolvida</em>, <em>descartada</em> ou <em>levada adiante</em> — e guarda o histórico dessas revisões.</p>
+      </>
+    ),
+  },
+  {
+    id: 'time-off',
+    title: 'Férias e folgas',
+    summary: 'Créditos por trabalho extra, folgas, férias e a aprovação do líder.',
+    icon: <TimeOffIcon className="w-5 h-5" />,
+    content: (
+      <>
+        <p>A conta é feita por <strong>período</strong>: manhã, tarde ou noite valem 0,5 dia cada. Uma hora a mais ou a menos não entra.</p>
+        <p><strong>Trabalho extra:</strong> registre o que fez ou vai fazer numa noite de dia útil, sábado, domingo ou feriado, com o cliente e o projeto. Depois de aprovado e quando a data chega, vira crédito, multiplicado pela regra do dia.</p>
+        <p><strong>Folga e férias com créditos</strong> descontam só os dias úteis, já na aprovação. <strong>Férias CLT</strong> só registram as datas: o saldo é do RH/DP.</p>
+        <p><strong>Aprovação:</strong> quem aprova é o líder direto ou um administrador. O líder também vê os liderados dos seus liderados e pode lançar por alguém, já aprovado. O extrato nunca é editado: uma correção é um estorno.</p>
+        <p><strong>Tarefas na ausência:</strong> se houver tarefas nessas datas, a pessoa e o líder são avisados. Depois da aprovação, escolha para cada uma <strong>adiar</strong> (mostra o que muda junto), <strong>passar</strong> para outra pessoa (mostra a carga de cada uma) ou <strong>manter</strong>. O Open já faz a mudança.</p>
+        <p><strong>Quem vê:</strong> você vê o seu painel e o dos seus liderados; administradores veem todos. O resto do time vê só quem estará ausente e quando. Administradores definem o líder em <strong>Configurações → Usuários</strong> e as regras em <strong>Configurações → Férias e folgas</strong>.</p>
       </>
     ),
   },

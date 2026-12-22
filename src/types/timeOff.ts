@@ -1,0 +1,106 @@
+/** Férias, folgas e créditos. Valores e saldos sempre em dias (um período = 0,5 dia). */
+export type TimeOffKind = 'extra' | 'day_off' | 'credit_vacation' | 'clt_vacation' | 'adjustment'
+export type TimeOffPeriod = 'morning' | 'afternoon' | 'night'
+export type TimeOffStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
+export type TimeOffDayKind = 'holiday' | 'sunday' | 'saturday' | 'weekday'
+
+export interface TimeOffBreakdownDay {
+  date: string
+  day: TimeOffDayKind
+  periods: TimeOffPeriod[]
+  mult: number
+  value: number
+}
+
+export interface TimeOffRequest {
+  id: string
+  userId: string
+  kind: TimeOffKind
+  startDate: string
+  endDate: string
+  periods: TimeOffPeriod[]
+  amount: number
+  breakdown: TimeOffBreakdownDay[]
+  clientId?: string
+  projectId?: string
+  description?: string
+  status: TimeOffStatus
+  createdBy?: string
+  createdAt: string
+  decidedBy?: string
+  decidedAt?: string
+  decisionNote?: string
+  cancelledBy?: string
+  cancelledAt?: string
+  cancelNote?: string
+}
+
+export interface TimeOffLedgerRow {
+  id: number
+  userId: string
+  requestId: string
+  amount: number
+  effectiveDate: string
+  isReversal: boolean
+  createdBy?: string
+  createdAt: string
+}
+
+export interface TimeOffBalance {
+  /** Já pode ser usado. */
+  available: number
+  /** Aprovado, mas só entra quando a data chegar. */
+  planned: number
+  /** Soma dos pedidos em análise. */
+  pending: number
+}
+
+export interface TimeOffRules {
+  holidayMult: number
+  sundayMult: number
+  saturdayMult: number
+  weekdayMult: number
+  birthdayDays: number
+  negativeLimit: number
+}
+
+export type TaskDecisionKind = 'postpone' | 'reassign' | 'keep'
+
+export interface TimeOffTaskDecision {
+  requestId: string
+  entryId: string
+  entryName: string
+  decision: TaskDecisionKind
+  detail?: string
+  decidedBy?: string
+  decidedAt: string
+}
+
+export interface TimeOffPreview {
+  amount: number
+  breakdown: TimeOffBreakdownDay[]
+  balance: number
+  after: number
+  negativeLimit: number
+}
+
+export interface TimeOffInput {
+  userId: string
+  kind: TimeOffKind
+  startDate: string
+  endDate: string
+  periods: TimeOffPeriod[]
+  /** Só em ajuste. */
+  amount?: number
+  clientId?: string
+  projectId?: string
+  description?: string
+}
+
+/** O que o time todo vê: quem está ausente e quando. */
+export interface TimeOffAbsence {
+  userId: string
+  startDate: string
+  endDate: string
+  periods: TimeOffPeriod[]
+}

@@ -5,7 +5,7 @@ import { useAppStore } from '@/store/useAppStore'
 import { useRetroStore } from '@/stores/useRetroStore'
 import { RETRO_PHASE_STYLE, formatRetroDate } from '@/utils/retro'
 import { Project, Incident } from '@/types'
-import { HomeIcon, WalletIcon, ContactsIcon, SupportIcon, PortfolioIcon, TasksIcon, GuideIcon, GearIcon, RetroIcon } from '@/components/ui/icons'
+import { HomeIcon, WalletIcon, ContactsIcon, SupportIcon, PortfolioIcon, TasksIcon, GuideIcon, GearIcon, RetroIcon, TimeOffIcon } from '@/components/ui/icons'
 
 const INCIDENT_STATUS_COLOR: Record<Incident['status'], string> = {
   open: 'var(--text-tertiary)',
@@ -134,6 +134,10 @@ export function Sidebar() {
         <NavLink to="/retros" className={navLinkCls} title={collapsed ? t('nav.retros') : undefined}>
           <span className="shrink-0 w-4 h-4 flex items-center justify-center"><RetroIcon /></span>
           {!collapsed && <span>{t('nav.retros')}</span>}
+        </NavLink>
+        <NavLink to="/time-off" className={navLinkCls} title={collapsed ? t('nav.timeOff') : undefined}>
+          <span className="shrink-0 w-4 h-4 flex items-center justify-center"><TimeOffIcon /></span>
+          {!collapsed && <span>{t('nav.timeOff')}</span>}
         </NavLink>
         <NavLink to="/settings" className={navLinkCls} title={collapsed ? t('nav.settings') : undefined}>
           <span className="shrink-0 w-4 h-4 flex items-center justify-center"><GearIcon /></span>

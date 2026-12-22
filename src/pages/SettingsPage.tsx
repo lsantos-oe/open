@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button'
 import { Input, Field, Select, Textarea } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { UsersManagementPanel } from '@/pages/UsersPage'
+import { TimeOffRulesForm } from '@/components/timeoff/TimeOffRulesForm'
 import RichTextInput from '@/components/editor/RichTextInput'
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
@@ -60,7 +61,7 @@ const HOMEPAGE_OPTIONS: { value: string; label: string }[] = [
   { value: 'docs', label: 'Documentação' },
 ]
 
-type SettingsTab = 'general' | 'holidays' | 'templates' | 'squads' | 'users' | 'archived'
+type SettingsTab = 'general' | 'holidays' | 'timeoff' | 'templates' | 'squads' | 'users' | 'archived'
 type ArchivedFilter = 'all' | 'project' | 'client' | 'incident'
 
 export default function SettingsPage() {
@@ -165,6 +166,7 @@ export default function SettingsPage() {
   const TABS: { id: SettingsTab; label: string }[] = [
     { id: 'general', label: 'Geral' },
     { id: 'holidays', label: 'Feriados' },
+    ...(isAdmin ? [{ id: 'timeoff' as const, label: 'Férias e folgas' }] : []),
     { id: 'squads', label: 'Squads' },
     { id: 'templates', label: 'Templates' },
     ...(isAdmin ? [{ id: 'users' as const, label: 'Usuários' }] : []),
@@ -258,10 +260,10 @@ export default function SettingsPage() {
             />
           </Section>
 
-          <Section title="Dias úteis" description="Define quais dias são considerados dias úteis nos cálculos de prazo.">
+          <Section title="Dias úteis" description={isAdmin ? 'Define quais dias são considerados dias úteis nos cálculos de prazo e de créditos.' : 'Define quais dias são considerados dias úteis nos cálculos de prazo. Só administradores alteram.'}>
             <ToggleGroup<Workdays>
               value={settings.workdays}
-              onChange={(v) => updateSettings({ workdays: v })}
+              onChange={(v) => { if (isAdmin) updateSettings({ workdays: v }) }}
               options={[
                 { value: 'mon-fri', label: 'Seg – Sex' },
                 { value: 'mon-sat', label: 'Seg – Sáb' },
@@ -325,8 +327,8 @@ export default function SettingsPage() {
       )}
 
       {tab === 'holidays' && (
-        <Section title="Feriados" description="Datas excluídas do cálculo de dias úteis.">
-          <div className="flex gap-2 mb-4 flex-wrap">
+        <Section title="Feriados" description={`Datas excluídas do cálculo de dias úteis. Também definem o crédito de quem trabalha no feriado${isAdmin ? '.' : ', por isso só administradores alteram.'}`}>
+          {isAdmin && <div className="flex gap-2 mb-4 flex-wrap">
             <Input
               type="date"
               value={holidayDate}
@@ -343,7 +345,7 @@ export default function SettingsPage() {
             <Button size="sm" onClick={handleAddHoliday} disabled={!holidayDate}>
               Adicionar
             </Button>
-          </div>
+          </div>}
           {settings.holidays.length === 0 ? (
             <p className="text-sm text-[var(--text-tertiary)]">Nenhum feriado cadastrado.</p>
           ) : (
@@ -358,16 +360,22 @@ export default function SettingsPage() {
                       </span>
                       {name && <span className="text-sm text-[var(--text-secondary)]">{name}</span>}
                     </div>
-                    <button onClick={() => removeHoliday(date)} className="text-[var(--text-tertiary)] hover:text-[var(--color-danger-text)] transition-colors">
+                    {isAdmin && <button onClick={() => removeHoliday(date)} aria-label="Remover feriado" className="text-[var(--text-tertiary)] hover:text-[var(--color-danger-text)] transition-colors">
                       <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                       </svg>
-                    </button>
+                    </button>}
                   </div>
                 )
               })}
             </div>
           )}
+        </Section>
+      )}
+
+      {tab === 'timeoff' && isAdmin && (
+        <Section title="Regras de créditos" description="Quanto vale cada período trabalhado além do normal. Mudanças valem para os próximos pedidos: o que já foi lançado não muda.">
+          <TimeOffRulesForm />
         </Section>
       )}
 

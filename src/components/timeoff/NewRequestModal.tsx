@@ -1,0 +1,218 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useAppStore } from '@/store/useAppStore'
+import { useTimeOffStore } from '@/stores/useTimeOffStore'
+import { useToastStore } from '@/stores/useToastStore'
+import { Modal } from '@/components/ui/Modal'
+import { Button } from '@/components/ui/Button'
+import { Field, Input, Textarea } from '@/components/ui/Input'
+import { SearchableSelect } from '@/components/ui/SearchableSelect'
+import type { TimeOffKind, TimeOffPeriod, TimeOffPreview } from '@/types/timeOff'
+import { DAY_LABEL, fmtDays, fmtSigned, isAbsenceKind, KIND_LABEL, PERIOD_LABEL } from '@/utils/timeOff'
+import { localTodayISO } from '@/utils/closeOut'
+import { ConflictList } from './ConflictList'
+import { useTimeOffContext } from './useTimeOffContext'
+
+const HELP: Record<TimeOffKind, string> = {
+  extra: 'Trabalho feito ou previsto fora do normal: noite de dia útil, sábado, domingo ou feriado. Depois de aprovado e quando a data chegar, vira crédito.',
+  day_off: 'Meio período ou dias inteiros, descontados dos créditos.',
+  credit_vacation: 'Vários dias seguidos, descontados dos créditos. Só os dias úteis descontam.',
+  clt_vacation: 'O Open só registra as datas. O saldo de férias CLT é do RH/DP e nada é descontado dos créditos.',
+  adjustment: 'Soma ou desconta dias direto, com o motivo no extrato (saldo inicial, aniversário, correção).',
+}
+
+function Pills<T extends string>({ value, options, onToggle }: { value: T[]; options: { id: T; label: string }[]; onToggle: (id: T) => void }) {
+  return (
+    <div className="flex gap-2 flex-wrap">
+      {options.map((o) => {
+        const on = value.includes(o.id)
+        return (
+          <button key={o.id} type="button" aria-pressed={on} onClick={() => onToggle(o.id)} className="px-3.5 py-1.5 rounded-full text-[13px] font-medium transition-colors"
+            style={{ background: on ? 'var(--text-primary)' : 'var(--surface-subtle)', color: on ? 'var(--surface-page)' : 'var(--text-secondary)' }}>
+            {o.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+interface Props {
+  /** Pessoa do pedido. Vazio = quem lança escolhe (só entre quem pode aprovar). */
+  userId?: string
+  initialKind?: TimeOffKind
+  onClose: () => void
+  onCreated: (id: string) => void
+}
+
+export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', onClose, onCreated }: Props) {
+  const { directory, me, day, nameOf, canApprove, conflictsOf } = useTimeOffContext()
+  const { preview, submit, rules, loadRules } = useTimeOffStore()
+  const clients = useAppStore((s) => s.clients)
+  const projects = useAppStore((s) => s.projects)
+  const [userId, setUserId] = useState(fixedUser ?? '')
+  const [kind, setKind] = useState<TimeOffKind>(initialKind)
+  const [start, setStart] = useState('')
+  const [end, setEnd] = useState('')
+  const [periods, setPeriods] = useState<TimeOffPeriod[]>(initialKind === 'extra' ? [] : ['morning', 'afternoon'])
+  const [clientId, setClientId] = useState('')
+  const [projectId, setProjectId] = useState('')
+  const [description, setDescription] = useState('')
+  const [days, setDays] = useState('')
+  const [sign, setSign] = useState<'add' | 'sub'>('add')
+  const [result, setResult] = useState<{ key: string; data?: TimeOffPreview; error?: string }>({ key: '' })
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => { if (!rules) void loadRules() }, [rules, loadRules])
+
+  const approver = !!userId && canApprove(userId)
+  // Lançado por quem aprova para outra pessoa, já nasce aprovado
+  const direct = approver && (userId !== me || kind === 'adjustment')
+  const kinds = (['day_off', 'extra', 'credit_vacation', 'clt_vacation', ...(approver ? ['adjustment'] : [])] as TimeOffKind[])
+
+  const realEnd = kind === 'adjustment' ? start : end || start
+  const needsPeriods = kind === 'extra' || kind === 'day_off'
+  const ready = !!userId && !!start && realEnd >= start && (!needsPeriods || periods.length > 0)
+  const key = JSON.stringify([userId, kind, start, realEnd, periods])
+
+  useEffect(() => {
+    if (kind === 'adjustment' || !ready) return
+    let stale = false
+    const t = setTimeout(async () => {
+      const r = await preview({ userId, kind, startDate: start, endDate: realEnd, periods })
+      if (!stale) setResult({ key, ...r })
+    }, 300)
+    return () => { stale = true; clearTimeout(t) }
+  }, [key, ready]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const current = ready && result.key === key ? result : undefined
+  const conflicts = useMemo(() => (ready && isAbsenceKind(kind) ? conflictsOf({ userId, kind, startDate: start, endDate: realEnd }) : []), [ready, kind, userId, start, realEnd, conflictsOf])
+
+  const amount = (sign === 'sub' ? -1 : 1) * Number(days)
+  const needsReason = kind === 'extra' || kind === 'adjustment'
+  const overLimit = !!current?.data && current.data.amount < 0 && current.data.after < -current.data.negativeLimit
+  const canSave = !saving && !!userId && (!needsReason || !!description.trim())
+    && (kind === 'adjustment' ? !!start && Number(days) > 0 : !!current?.data && !overLimit)
+
+  function changeKind(k: TimeOffKind) {
+    setKind(k)
+    setPeriods(k === 'extra' ? [] : ['morning', 'afternoon'])
+    if (k === 'adjustment' && !start) setStart(localTodayISO())
+  }
+
+  async function save() {
+    setSaving(true)
+    const id = await submit({
+      userId, kind, startDate: start, endDate: realEnd, periods: kind === 'adjustment' ? [] : periods,
+      amount: kind === 'adjustment' ? amount : undefined,
+      clientId: kind === 'extra' ? clientId : undefined, projectId: kind === 'extra' ? projectId : undefined, description,
+    })
+    setSaving(false)
+    if (!id) return
+    useToastStore.getState().addToast(direct ? 'Lançamento feito e já aprovado' : 'Pedido enviado para aprovação', 'success')
+    onCreated(id)
+  }
+
+  const dayOffShape = periods.length === 2 ? 'full' : periods[0]
+  const clientProjects = projects.filter((p) => !clientId || p.clientIds.includes(clientId))
+
+  return (
+    <Modal
+      open title={fixedUser && fixedUser !== me ? `Lançar para ${nameOf(fixedUser)}` : fixedUser ? 'Novo pedido' : 'Lançar para a equipe'} onClose={onClose}
+      footer={<>
+        <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+        <Button onClick={save} disabled={!canSave}>{saving ? 'Enviando...' : direct ? 'Lançar' : 'Pedir aprovação'}</Button>
+      </>}
+    >
+      <div className="space-y-4">
+        {!fixedUser && (
+          <Field label="Pessoa" required>
+            <SearchableSelect value={userId} onChange={(id) => { setUserId(id); if (kind === 'adjustment' && !canApprove(id)) changeKind('day_off') }} placeholder="Escolha a pessoa"
+              options={directory.filter((p) => p.active && p.id !== me && canApprove(p.id)).map((p) => ({ id: p.id, label: p.name ?? p.email ?? '—' }))} />
+          </Field>
+        )}
+        <Field label="Tipo">
+          <Pills value={[kind]} options={kinds.map((k) => ({ id: k, label: KIND_LABEL[k] }))} onToggle={changeKind} />
+          <p className="text-[12px] pt-1" style={{ color: 'var(--text-tertiary)' }}>{HELP[kind]}</p>
+        </Field>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={kind === 'adjustment' ? 'Data' : 'De'} required>
+            <Input type="date" value={start} onChange={(e) => { setStart(e.target.value); if (end && e.target.value > end) setEnd('') }} aria-label="Data inicial" />
+          </Field>
+          {kind === 'adjustment' ? (
+            <Field label="Dias" required>
+              <Input type="number" min={0} step={0.25} value={days} onChange={(e) => setDays(e.target.value)} aria-label="Dias" />
+            </Field>
+          ) : (
+            <Field label="Até">
+              <Input type="date" min={start || undefined} value={end || start} onChange={(e) => setEnd(e.target.value)} aria-label="Data final" />
+            </Field>
+          )}
+        </div>
+
+        {kind === 'adjustment' && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <Pills value={[sign]} options={[{ id: 'add', label: 'Somar' }, { id: 'sub', label: 'Descontar' }]} onToggle={setSign} />
+            {rules && rules.birthdayDays > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => { setSign('add'); setDays(String(rules.birthdayDays)); setDescription('Folga de aniversário') }}>Usar aniversário ({fmtSigned(rules.birthdayDays)})</Button>
+            )}
+          </div>
+        )}
+        {kind === 'extra' && (
+          <Field label="Períodos trabalhados" required>
+            <Pills value={periods} options={(['morning', 'afternoon', 'night'] as TimeOffPeriod[]).map((p) => ({ id: p, label: PERIOD_LABEL[p][0].toUpperCase() + PERIOD_LABEL[p].slice(1) }))}
+              onToggle={(p) => setPeriods((s) => (s.includes(p) ? s.filter((x) => x !== p) : [...s, p]))} />
+          </Field>
+        )}
+        {kind === 'day_off' && (
+          <Field label="Período">
+            <Pills value={[dayOffShape as string]} options={[{ id: 'full', label: 'Dia inteiro' }, { id: 'morning', label: 'Só a manhã' }, { id: 'afternoon', label: 'Só a tarde' }]}
+              onToggle={(p) => setPeriods(p === 'full' ? ['morning', 'afternoon'] : [p as TimeOffPeriod])} />
+          </Field>
+        )}
+        {kind === 'extra' && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Cliente">
+              <SearchableSelect value={clientId} onChange={(id) => { setClientId(id); if (id && projectId && !projects.find((p) => p.id === projectId)?.clientIds.includes(id)) setProjectId('') }}
+                emptyOptionLabel="Nenhum" placeholder="Nenhum" options={clients.map((c) => ({ id: c.id, label: c.name }))} />
+            </Field>
+            <Field label="Projeto">
+              <SearchableSelect value={projectId} onChange={setProjectId} emptyOptionLabel="Nenhum" placeholder="Nenhum" options={clientProjects.map((p) => ({ id: p.id, label: p.name }))} />
+            </Field>
+          </div>
+        )}
+        <Field label={kind === 'extra' ? 'O que foi ou será feito' : kind === 'adjustment' ? 'Motivo' : 'Observação'} required={needsReason}>
+          <Textarea rows={2} value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} placeholder={kind === 'extra' ? 'Ex: virada do ambiente de produção' : ''} />
+        </Field>
+
+        {kind !== 'adjustment' && ready && (
+          <div className="rounded-[var(--radius-lg)] p-3 text-[13px]" style={{ background: 'var(--surface-subtle)' }} aria-live="polite">
+            {!current ? <span style={{ color: 'var(--text-tertiary)' }}>Calculando...</span>
+              : current.error ? <span style={{ color: 'var(--color-danger-text)' }}>{current.error}</span>
+              : current.data && (
+                <>
+                  <p className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                    {kind === 'clt_vacation' ? 'Não mexe nos créditos.' : <>Vale {fmtSigned(current.data.amount)} de crédito.</>}
+                  </p>
+                  {kind === 'extra' && current.data.breakdown.length > 0 && (
+                    <ul className="mt-1 space-y-0.5" style={{ color: 'var(--text-secondary)' }}>
+                      {current.data.breakdown.slice(0, 10).map((b) => <li key={b.date}>{day(b.date)} ({DAY_LABEL[b.day]}): {b.periods.length} × 0,5 × {b.mult.toLocaleString('pt-BR')} = {fmtDays(b.value)}</li>)}
+                    </ul>
+                  )}
+                  {kind !== 'clt_vacation' && (
+                    <p className="mt-1" style={{ color: 'var(--text-secondary)' }}>
+                      Saldo na data: {fmtDays(current.data.balance)}. Depois: <strong style={{ color: current.data.after < 0 ? 'var(--color-danger-text)' : undefined }}>{fmtDays(current.data.after)}</strong>.
+                    </p>
+                  )}
+                  {overLimit && <p className="mt-1" style={{ color: 'var(--color-danger-text)' }}>Passa do limite negativo de {fmtDays(current.data.negativeLimit)}.</p>}
+                </>
+              )}
+          </div>
+        )}
+        <ConflictList conflicts={conflicts} day={day} title={userId === me
+          ? `Você tem ${conflicts.length} ${conflicts.length === 1 ? 'tarefa' : 'tarefas'} nessas datas. Depois da aprovação, você escolhe o que adiar, passar ou manter.`
+          : `${nameOf(userId)} tem ${conflicts.length} ${conflicts.length === 1 ? 'tarefa' : 'tarefas'} nessas datas.`} />
+      </div>
+    </Modal>
+  )
+}

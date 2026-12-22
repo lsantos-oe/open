@@ -262,6 +262,8 @@ interface AppStore {
   inviteUser: (data: { email: string; name?: string; role: UserRole }) => Promise<void>
   deleteInvite: (id: string) => Promise<void>
   updateProfileRole: (id: string, role: UserRole) => Promise<void>
+  /** Líder da pessoa (aprova férias, folgas e créditos). O banco só aceita de administradores e barra ciclos. */
+  updateProfileLeader: (id: string, leaderId: string | null) => Promise<void>
   setProfileActive: (id: string, active: boolean) => Promise<void>
 
   // Notifications
@@ -1015,6 +1017,18 @@ export const useAppStore = create<AppStore>()(
         const { error } = await supabase.from('profiles').update({ role }).eq('id', id)
         if (error) {
           set({ teamDirectory: prev })
+          useToastStore.getState().addToast(error.message)
+        }
+      },
+
+      async updateProfileLeader(id, leaderId) {
+        const before = get().teamDirectory.find((p) => p.id === id)?.leader_id ?? null
+        const setLeader = (value: string | null) =>
+          set((s) => ({ teamDirectory: s.teamDirectory.map((p) => p.id === id ? { ...p, leader_id: value } : p) }))
+        setLeader(leaderId)
+        const { error } = await supabase.from('profiles').update({ leader_id: leaderId }).eq('id', id)
+        if (error) {
+          setLeader(before)
           useToastStore.getState().addToast(error.message)
         }
       },
@@ -2374,9 +2388,10 @@ export const useAppStore = create<AppStore>()(
         const updatedEntry = findEntryDeep(newPhases, entryId)
 
         let daysDiff = 0
-        if (prevEntry && updatedEntry && (field === 'plannedEnd' || field === 'plannedDate')) {
-          const prevDate = field === 'plannedEnd' ? prevEntry.plannedEnd : prevEntry.plannedDate
-          const newDate = field === 'plannedEnd' ? updatedEntry?.plannedEnd : updatedEntry?.plannedDate
+        if (prevEntry && updatedEntry && (field === 'plannedStart' || field === 'plannedEnd' || field === 'plannedDate')) {
+          // Mudar o início empurra o fim junto: o atraso é medido sempre pelo fim.
+          const prevDate = field === 'plannedDate' ? prevEntry.plannedDate : prevEntry.plannedEnd
+          const newDate = field === 'plannedDate' ? updatedEntry.plannedDate : updatedEntry.plannedEnd
           if (prevDate && newDate) {
             daysDiff = workdaysBetween(parseISO(prevDate), parseISO(newDate), parseHolidays(settings.holidays), settings.workdays)
           }

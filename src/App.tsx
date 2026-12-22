@@ -25,6 +25,7 @@ import GuidePage from '@/pages/GuidePage'
 import ImportPage from '@/pages/ImportPage'
 import RetrosPage from '@/pages/RetrosPage'
 import RetroDetailPage from '@/pages/RetroDetailPage'
+import TimeOffPage from '@/pages/TimeOffPage'
 import LoginPage from '@/pages/LoginPage'
 import AuthCallback from '@/pages/AuthCallback'
 import PublicReportPage from '@/pages/PublicReportPage'
@@ -135,6 +136,7 @@ export default function App() {
           <Route path="/import" element={<ImportPage />} />
           <Route path="/retros" element={<RetrosPage />} />
           <Route path="/retros/:id" element={<RetroDetailPage />} />
+          <Route path="/time-off" element={<TimeOffPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/guide" element={<GuidePage />} />
           <Route path="/settings/templates/:templateId" element={<TemplateEditorPage />} />
