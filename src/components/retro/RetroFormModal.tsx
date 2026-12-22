@@ -8,6 +8,7 @@ import { formatRetroDate } from '@/utils/retro'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Field, Select } from '@/components/ui/Input'
+import { DateField, DateRangeField } from '@/components/ui/DatePicker'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { MultiSelect } from '@/components/ui/MultiSelect'
 
@@ -115,13 +116,10 @@ export default function RetroFormModal({ open, onClose, retro, onSaved }: Props)
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label={t('retro.fieldDate')} required>
-            <Input type="date" value={retroDate} onChange={(e) => setRetroDate(e.target.value)} />
+            <DateField value={retroDate} onChange={setRetroDate} />
           </Field>
-          <Field label={t('retro.fieldPeriodStart')}>
-            <Input type="date" value={periodStart} onChange={(e) => setPeriodStart(e.target.value)} />
-          </Field>
-          <Field label={t('retro.fieldPeriodEnd')}>
-            <Input type="date" value={periodEnd} min={periodStart || undefined} onChange={(e) => setPeriodEnd(e.target.value)} />
+          <Field label={t('datePicker.period')} className="sm:col-span-2">
+            <DateRangeField start={periodStart} end={periodEnd} onChange={(s, e) => { setPeriodStart(s); setPeriodEnd(e) }} startLabel={t('datePicker.start')} endLabel={t('retro.periodEndShort')} />
           </Field>
         </div>
         {periodInvalid && (

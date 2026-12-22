@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Modal } from '@/components/ui/Modal'
 import { Input, Select, Textarea, Field } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ClipboardIcon } from '@/components/ui/icons'
 import RichTextInput from '@/components/editor/RichTextInput'
@@ -133,10 +134,9 @@ function DelayModal({ projectId, allEntries, initial, onClose }: DelayModalProps
             />
           </Field>
           <Field label={t('delay.date')}>
-            <Input
-              type="date"
+            <DateField
               value={form.date}
-              onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
+              onChange={(v) => setForm((f) => ({ ...f, date: v }))}
             />
           </Field>
           <Field label={t('delay.responsibility')}>

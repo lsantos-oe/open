@@ -695,6 +695,7 @@
     "fieldDate": "Fecha de la retro",
     "fieldPeriodStart": "Inicio del período evaluado",
     "fieldPeriodEnd": "Fin del período evaluado",
+    "periodEndShort": "Fin",
     "fieldConductor": "Facilitador",
     "noConductor": "— Sin facilitador (quien la creó facilita) —",
     "conductorHint": "Solo el facilitador abre y cierra la urna, y es el único (además de cada autor) que ve las tarjetas antes de la revelación.",
@@ -1082,5 +1083,29 @@
     "clear": "Limpiar",
     "none": "—",
     "intro": "Esta foto aparece en la sección \"Estado por frente\" del reporte. Los frentes sin nada completado quedan fuera."
+  },
+  "datePicker": {
+    "title": "Elegir fecha",
+    "placeholder": "dd/mm/aaaa",
+    "pickStart": "Elige el inicio",
+    "pickEnd": "Ahora elige el fin",
+    "today": "Hoy",
+    "clear": "Limpiar",
+    "apply": "Aplicar",
+    "holiday": "Feriado",
+    "prevMonth": "Mes anterior",
+    "nextMonth": "Mes siguiente",
+    "prevYear": "Año anterior",
+    "nextYear": "Año siguiente",
+    "workdays_one": "{{count}} día hábil",
+    "workdays_other": "{{count}} días hábiles",
+    "calendarDays_one": "{{count}} día corrido",
+    "calendarDays_other": "{{count}} días corridos",
+    "holidays_one": "{{count}} feriado",
+    "holidays_other": "{{count}} feriados",
+    "start": "Inicio",
+    "due": "Plazo",
+    "startDue": "Inicio y plazo",
+    "period": "Período evaluado"
   }
 }

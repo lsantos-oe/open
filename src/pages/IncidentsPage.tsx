@@ -9,6 +9,7 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { Input, Select, Field } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import { SelectionBar } from '@/components/ui/SelectionBar'
 import { StatusDot } from '@/components/ui/StatusDot'
 import { AvatarStack } from '@/components/ui/AvatarStack'
@@ -723,7 +724,7 @@ export default function IncidentsPage() {
             </Field>
           </div>
           <Field label={t('incident.deadline')}>
-            <Input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+            <DateField value={deadline} onChange={setDeadline} />
           </Field>
           <label className="flex items-start gap-2.5 p-3 rounded-[var(--radius-lg)] cursor-pointer" style={{ background: 'var(--surface-subtle)' }}>
             <input

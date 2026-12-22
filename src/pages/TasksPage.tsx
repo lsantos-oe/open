@@ -5,7 +5,7 @@ import { CancelledTasksView } from '@/components/tasks/CancelledTasksView'
 import { CancelTasksModal } from '@/components/tasks/CancelTasksModal'
 import type { CapTask } from '@/utils/capacity'
 import { entryClientIds } from '@/utils/entryClients'
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -30,6 +30,7 @@ import { SortableHeader } from '@/components/ui/SortableHeader'
 import { MultiSelect } from '@/components/ui/MultiSelect'
 import { EmptyState as SharedEmptyState } from '@/components/ui/EmptyState'
 import { Field, Select } from '@/components/ui/Input'
+import { DateEditPopover } from '@/components/ui/DatePicker'
 import { Button } from '@/components/ui/Button'
 import { SearchInput } from '@/components/ui/SearchInput'
 import { SortMenu } from '@/components/ui/SortMenu'
@@ -314,6 +315,19 @@ function loadSavedFilters(): SavedFilters {
   }
 }
 
+/** Data clicável na tabela: abre o calendário preso à célula. No período real, início e fim saem do mesmo calendário. */
+function DateCellButton({ label, range, start, end = '', onCommit }: { label: string; range?: boolean; start: string; end?: string; onCommit: (start: string, end: string) => void }) {
+  const [editing, setEditing] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <button type="button" ref={anchor} style={{ borderBottom: '1px dashed var(--border-default)' }} onClick={() => setEditing(true)}>{label}</button>
+      {editing && <DateEditPopover anchorRef={anchor} range={range} start={start} end={end} side={start && !end ? 'end' : 'start'}
+        startLabel={range ? 'Início real' : undefined} endLabel="Fim real" onCommit={onCommit} onClose={() => setEditing(false)} />}
+    </>
+  )
+}
+
 export default function TasksPage() {
   const { t } = useTranslation()
   const {
@@ -367,7 +381,7 @@ export default function TasksPage() {
   const [groupBy, setGroupBy] = useState<'responsible' | 'origin' | 'none'>('responsible')
   const [responsibleRole, setResponsibleRole] = useState<'executor' | 'validator' | 'both'>('executor')
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
-  const [editingCell, setEditingCell] = useState<{ id: string; field: 'name' | 'planned' | 'actual' | 'origin' } | null>(null)
+  const [editingCell, setEditingCell] = useState<{ id: string; field: 'name' | 'origin' } | null>(null)
   const [quickCreateName, setQuickCreateName] = useState('')
   const [dateSortMode, setDateSortMode] = useState<'none' | 'task' | 'parent'>('none')
 
@@ -856,41 +870,24 @@ export default function TasksPage() {
           <td className="px-3 py-1.5" style={{ color: 'var(--text-secondary)' }} onClick={(e) => e.stopPropagation()}>
             {!isEditableType ? (
               endDate ? fmtDate(endDate) : '—'
-            ) : editingCell?.id === card.id && editingCell.field === 'planned' ? (
-              <input
-                type="date"
-                autoFocus
-                defaultValue={card.plannedEnd ?? ''}
-                onBlur={(e) => { if (e.target.value) changeCardDate(card, 'plannedEnd', e.target.value); setEditingCell(null) }}
-                className="text-xs rounded px-1 py-0.5 border"
-                style={{ borderColor: 'var(--text-tertiary)' }}
-              />
             ) : (
-              <span
-                className="cursor-pointer"
-                style={{ borderBottom: '1px dashed var(--border-default)' }}
-                onClick={() => setEditingCell({ id: card.id, field: 'planned' })}
-              >
-                {endDate ? fmtDate(endDate) : 'Definir data'}
-              </span>
+              <DateCellButton label={endDate ? fmtDate(endDate) : 'Definir data'} start={card.plannedEnd ?? ''} onCommit={(v) => { if (v) changeCardDate(card, 'plannedEnd', v) }} />
             )}
           </td>
         )}
         {isVisible('actual') && (
           <td className="px-3 py-1.5" style={{ color: 'var(--text-secondary)' }} onClick={(e) => e.stopPropagation()}>
-            {!isEditableType ? '—' : editingCell?.id === card.id && editingCell.field === 'actual' ? (
-              <div className="flex items-center gap-1">
-                <input type="date" defaultValue={card.actualStart ?? ''} onBlur={(e) => { if (e.target.value) changeCardDate(card, 'actualStart', e.target.value) }} className="text-xs rounded px-1 py-0.5 border" style={{ borderColor: 'var(--text-tertiary)', width: 112 }} title="Início real" />
-                <span style={{ color: 'var(--text-disabled)' }}>→</span>
-                <input type="date" defaultValue={card.actualEnd ?? ''} onBlur={(e) => { if (e.target.value) changeCardDate(card, 'actualEnd', e.target.value) }} className="text-xs rounded px-1 py-0.5 border" style={{ borderColor: 'var(--text-tertiary)', width: 112 }} title="Fim real" />
-                <button onClick={() => setEditingCell(null)} style={{ color: 'var(--text-tertiary)', background: 'none', border: 'none', cursor: 'pointer' }} aria-label="Concluir edição">×</button>
-              </div>
-            ) : (
-              <span className="cursor-pointer" style={{ borderBottom: '1px dashed var(--border-default)' }} onClick={() => setEditingCell({ id: card.id, field: 'actual' })}>
-                {card.actualStart && card.actualEnd ? `${fmtDate(card.actualStart)} → ${fmtDate(card.actualEnd)}`
+            {!isEditableType ? '—' : (
+              <DateCellButton
+                range start={card.actualStart ?? ''} end={card.actualEnd ?? ''}
+                label={card.actualStart && card.actualEnd ? `${fmtDate(card.actualStart)} → ${fmtDate(card.actualEnd)}`
                   : card.actualStart ? `Iniciado ${fmtDate(card.actualStart)}`
                   : '—'}
-              </span>
+                onCommit={(start, end) => {
+                  if (start && start !== card.actualStart) changeCardDate(card, 'actualStart', start)
+                  if (end && end !== card.actualEnd) changeCardDate(card, 'actualEnd', end)
+                }}
+              />
             )}
           </td>
         )}

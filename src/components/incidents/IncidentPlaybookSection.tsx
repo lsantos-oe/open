@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/useAppStore'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { Incident, IncidentEvolution, RequestChannel, RequestType } from '@/types'
 import { Field, Input, Select } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { MultiSelect } from '@/components/ui/MultiSelect'
@@ -130,7 +131,7 @@ export default function IncidentPlaybookSection({ incident }: { incident: Incide
           <span className="text-sm font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>{totalHours.toLocaleString('pt-BR')} h</span>
         </div>
         <form className="flex flex-wrap gap-2 mb-2" onSubmit={(e) => { e.preventDefault(); submitLog() }}>
-          <Input type="date" value={logDate} onChange={(e) => setLogDate(e.target.value)} style={{ width: 150 }} />
+          <DateField value={logDate} onChange={setLogDate} style={{ width: 150 }} />
           <Input value={logHours} onChange={(e) => setLogHours(e.target.value)} placeholder="Horas (ex.: 1,5)" style={{ width: 130 }} inputMode="decimal" />
           <Input value={logNote} onChange={(e) => setLogNote(e.target.value)} placeholder="O que foi feito (opcional)" className="flex-1 min-w-[180px]" />
           <Button size="sm" type="submit" disabled={!logHours.trim()}>Lançar</Button>
@@ -202,7 +203,7 @@ export default function IncidentPlaybookSection({ incident }: { incident: Incide
           )}
           {decision === 'postponed' && (
             <Field label="Rever em" required>
-              <Input type="date" value={reviewAt} onChange={(e) => setReviewAt(e.target.value)} />
+              <DateField value={reviewAt} onChange={setReviewAt} />
             </Field>
           )}
           <Field label={decision === 'declined' ? 'Motivo' : 'Observação'} required={decision === 'declined'}>

@@ -195,14 +195,6 @@
     font-size: 13px;
     transition: background-color 0.15s ease, color 0.15s ease;
   }
-  input[type="date"]::-webkit-calendar-picker-indicator {
-    opacity: 0.5;
-    cursor: pointer;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); }
-  }
-  :root[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); }
 }
 
 @layer utilities {

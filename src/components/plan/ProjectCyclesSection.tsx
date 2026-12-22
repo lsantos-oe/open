@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/useAppStore'
 import { Project, ProjectCycle } from '@/types'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import { Modal } from '@/components/ui/Modal'
 import { contactsForClients } from '@/utils/contacts'
 import { localTodayISO } from '@/utils/closeOut'
@@ -141,7 +142,7 @@ export default function ProjectCyclesSection({ project }: { project: Project }) 
       </>}>
         <div className="space-y-3">
           <Field label="Primeiro dia útil do ciclo" required>
-            <Input type="date" value={startDraft} onChange={(e) => setStartDraft(e.target.value)} />
+            <DateField value={startDraft} onChange={setStartDraft} />
           </Field>
           <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
             O fim é calculado com {cycleDays} dias úteis e não se move com atraso do cliente. Entram na fase "Ciclos" os marcos de plano aprovado e de fechamento, e as tarefas de documento de avanço, medição dos indicadores e envio da pesquisa. Depois, ligue as tarefas de escopo ao ciclo pelo campo Ciclo de cada tarefa.
@@ -162,7 +163,7 @@ export default function ProjectCyclesSection({ project }: { project: Project }) 
             </Select>
           </Field>
           <Field label="Quando" required>
-            <Input type="date" value={acceptAt} onChange={(e) => setAcceptAt(e.target.value)} />
+            <DateField value={acceptAt} onChange={setAcceptAt} />
           </Field>
         </div>
       </Modal>

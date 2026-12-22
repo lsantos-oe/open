@@ -6,6 +6,7 @@ import { useToastStore } from '@/stores/useToastStore'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Textarea } from '@/components/ui/Input'
+import { DateField, DateRangeField } from '@/components/ui/DatePicker'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import type { TimeOffKind, TimeOffPeriod, TimeOffPreview } from '@/types/timeOff'
 import { DAY_LABEL, effectiveKind, fmtDays, fmtSigned, isAbsenceKind, KIND_LABEL, PERIOD_LABEL } from '@/utils/timeOff'
@@ -159,16 +160,16 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label={kind === 'adjustment' ? 'Data' : 'De'} required>
-            <Input type="date" value={start} onChange={(e) => { setStart(e.target.value); suggestPeriods(e.target.value); if (end && e.target.value > end) setEnd('') }} aria-label="Data inicial" />
-          </Field>
-          {kind === 'adjustment' ? (
+          {kind === 'adjustment' ? <>
+            <Field label="Data" required>
+              <DateField value={start} onChange={setStart} aria-label="Data" />
+            </Field>
             <Field label="Dias" required>
               <Input type="number" min={0} step={0.25} value={days} onChange={(e) => setDays(e.target.value)} aria-label="Dias" />
             </Field>
-          ) : (
-            <Field label="Até">
-              <Input type="date" min={start || undefined} value={end || start} onChange={(e) => setEnd(e.target.value)} aria-label="Data final" />
+          </> : (
+            <Field label="Datas" required className="col-span-2" hint="Para um dia só, basta marcar o início.">
+              <DateRangeField className="sm:!w-80" start={start} end={end} onChange={(s, e) => { setStart(s); setEnd(e); if (s !== start) suggestPeriods(s) }} startLabel="Início" endLabel="Fim" />
             </Field>
           )}
         </div>

@@ -10,6 +10,7 @@ import { useToastStore } from '@/stores/useToastStore'
 import { DateFormat, Workdays, IncidentTemplate, Probability, IncidentStatus } from '@/types'
 import { Button } from '@/components/ui/Button'
 import { Input, Field, Select, Textarea } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import { Modal } from '@/components/ui/Modal'
 import { PeoplePanel } from '@/pages/UsersPage'
 import { SquadsPanel } from '@/components/people/SquadsPanel'
@@ -338,10 +339,9 @@ export default function SettingsPage() {
       {tab === 'holidays' && (
         <Section title="Feriados" description={`Datas excluídas do cálculo de dias úteis. Também definem o crédito de quem trabalha no feriado${isAdmin ? '.' : ', por isso só administradores alteram.'}`}>
           {isAdmin && <div className="flex gap-2 mb-4 flex-wrap">
-            <Input
-              type="date"
+            <DateField
               value={holidayDate}
-              onChange={(e) => setHolidayDate(e.target.value)}
+              onChange={setHolidayDate}
               className="w-44"
             />
             <Input

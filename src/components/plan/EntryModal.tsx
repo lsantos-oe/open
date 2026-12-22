@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, CSSProperties, ReactNode } from 'react'
 import { TrashButton } from '@/components/ui/TrashButton'
 import { Select, Input, Field } from '@/components/ui/Input'
+import { DateField, DateRangeField } from '@/components/ui/DatePicker'
 import { EntityCodeLink } from '@/components/ui/CodeBadge'
 import RichTextInput from '@/components/editor/RichTextInput'
 import EntryComments from './EntryComments'
@@ -16,7 +17,7 @@ import { Button } from '@/components/ui/Button'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { MultiSelect } from '@/components/ui/MultiSelect'
 import { entryClientIds } from '@/utils/entryClients'
-import { addWorkdays, parseHolidays, toISODate } from '@/utils/businessDays'
+import { addWorkdays, endFromDuration, parseHolidays, toISODate, workdayDuration } from '@/utils/businessDays'
 import { parseISO } from 'date-fns'
 import { CopyLinkButton } from '@/components/ui/CopyLinkButton'
 import { EntityAttachments } from '@/components/ui/EntityAttachments'
@@ -590,7 +591,7 @@ export default function EntryModal({
         links: form.links,
       })
       if (form.plannedStart && form.plannedStart !== (entry.plannedStart ?? '')) changeStandaloneTaskDate(entry.id, 'plannedStart', form.plannedStart)
-      if (form.plannedEnd && form.plannedEnd !== (entry.plannedEnd ?? '')) changeStandaloneTaskDate(entry.id, 'plannedEnd', form.plannedEnd)
+      if (form.plannedEnd && (form.plannedEnd !== (entry.plannedEnd ?? '') || form.plannedStart !== (entry.plannedStart ?? ''))) changeStandaloneTaskDate(entry.id, 'plannedEnd', form.plannedEnd)
     } else if (wasStandalone && !isStandalone) {
       // Moved from standalone into a project.
       deleteStandaloneTask(entry.id)
@@ -627,7 +628,7 @@ export default function EntryModal({
       if (form.type === 'task') {
         if (form.plannedStart && form.plannedStart !== (entry.plannedStart ?? ''))
           onRequestDateChange?.(entry, 'plannedStart', form.plannedStart)
-        if (form.plannedEnd && form.plannedEnd !== (entry.plannedEnd ?? ''))
+        if (form.plannedEnd && (form.plannedEnd !== (entry.plannedEnd ?? '') || form.plannedStart !== (entry.plannedStart ?? '')))
           onRequestDateChange?.(entry, 'plannedEnd', form.plannedEnd)
       } else {
         if (form.plannedDate && form.plannedDate !== (entry.plannedDate ?? ''))
@@ -831,8 +832,16 @@ export default function EntryModal({
     </div>
   )
 
+  // Início, prazo e duração andam juntos: mexer num acerta os outros.
+  const setDates = (start: string, end: string) => {
+    setForm((f) => ({ ...f, plannedStart: start, plannedEnd: end, durationDays: start && end && end >= start ? workdayDuration(start, end, settings.holidays) : f.durationDays }))
+    setEndDateError('')
+  }
+  const setDuration = (days: number) =>
+    setForm((f) => ({ ...f, durationDays: days, plannedEnd: f.plannedStart && days >= 1 ? endFromDuration(f.plannedStart, days, settings.holidays) : f.plannedEnd }))
+
   const statusDateFields = (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <Field label={t('entry.status')}>
         <Select value={form.status} onChange={(e) => set('status', e.target.value as EntryStatus)}>
           <option value="pending">{t('entry.pending')}</option>
@@ -843,14 +852,14 @@ export default function EntryModal({
           <option value="blocked">{t('entry.blocked')}</option>
         </Select>
       </Field>
-      <Field label={form.type === 'task' ? 'Prazo' : 'Data'}>
+      <Field label={form.type === 'task' ? t('datePicker.startDue') : 'Data'}>
         {form.type === 'task' ? (
           <>
-            <Input type="date" value={form.plannedEnd} onChange={(e) => { set('plannedEnd', e.target.value); setEndDateError('') }} />
+            <DateRangeField start={form.plannedStart} end={form.plannedEnd} onChange={setDates} startLabel={t('datePicker.start')} endLabel={t('datePicker.due')} keepDuration clearable={!isEdit} invalid={!!endDateError} />
             {endDateError && <p className="text-xs mt-1" style={{ color: 'var(--color-danger-text)' }}>{endDateError}</p>}
           </>
         ) : (
-          <Input type="date" value={form.plannedDate} onChange={(e) => set('plannedDate', e.target.value)} />
+          <DateField value={form.plannedDate} onChange={(v) => set('plannedDate', v)} />
         )}
       </Field>
     </div>
@@ -867,8 +876,7 @@ export default function EntryModal({
       <div className="grid grid-cols-2 gap-3">
         {form.type === 'task' && (
           <>
-            <Field label={t('entry.plannedStart')}><Input type="date" value={form.plannedStart} onChange={(e) => set('plannedStart', e.target.value)} /></Field>
-            <Field label={t('entry.duration')}><Input type="number" min={1} value={form.durationDays} onChange={(e) => set('durationDays', Number(e.target.value))} /></Field>
+            <Field label={t('entry.duration')}><Input type="number" min={1} value={form.durationDays} onChange={(e) => setDuration(Number(e.target.value))} /></Field>
           </>
         )}
         {form.type === 'meeting' && (

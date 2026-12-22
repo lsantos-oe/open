@@ -11,6 +11,7 @@ import { ACTION_STATUSES, REVIEW_OUTCOME_STYLE, canEngageAction, voteCounts } fr
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea, Field } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import OwnersField from '@/components/plan/OwnersField'
 import { EntityLinksPicker } from './EntityLinks'
 import VoteButton from './VoteButton'
@@ -152,7 +153,7 @@ export default function RetroActionModal({ retro, cardId, userId, isAdmin, nameO
               </Select>
             </Field>
             <Field label={t('retro.dueDate')}>
-              <Input type="date" value={draft.dueDate} disabled={!canEdit} onChange={(e) => set('dueDate', e.target.value)} />
+              <DateField value={draft.dueDate} disabled={!canEdit} onChange={(v) => set('dueDate', v)} />
             </Field>
           </div>
 

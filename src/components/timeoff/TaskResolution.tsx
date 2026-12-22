@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Input } from '@/components/ui/Input'
+import { DateField } from '@/components/ui/DatePicker'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import type { Entry, EntryOwner } from '@/types'
 import type { TaskDecisionKind, TimeOffRequest } from '@/types/timeOff'
@@ -139,7 +140,7 @@ function Item({ request, conflict: c, kept }: { request: TimeOffRequest; conflic
         <div className="mt-3 space-y-2">
           <div className="flex items-center gap-2 flex-wrap text-[13px]" style={{ color: 'var(--text-secondary)' }}>
             {c.startsInside ? 'Começar em' : 'Novo prazo'}
-            <Input type="date" className="!w-44 !bg-[var(--surface-card)]" min={request.endDate} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Nova data" />
+            <DateField className="!w-44 !bg-[var(--surface-card)]" min={request.endDate} value={to} onChange={setTo} aria-label="Nova data" />
             {to === suggested && <span className="text-[12px]" style={{ color: 'var(--text-tertiary)' }}>primeiro dia útil depois da ausência</span>}
           </div>
           {plan?.blocked && <p className="text-[12.5px]" style={{ color: 'var(--color-danger-text)' }}>{plan.blocked}</p>}
