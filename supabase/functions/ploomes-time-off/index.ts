@@ -1,10 +1,11 @@
-// Edge Function: lê férias CLT e DayOff no Ploomes e atualiza o Open. Só administradores chamam.
+// Edge Function: lê férias CLT, DayOff e cargo no Ploomes e atualiza o Open. Só administradores chamam.
 //
 // SÓ LEITURA NO PLOOMES: toda chamada passa por ploomesGet, que só faz GET. Não acrescente escrita aqui.
 // A User-Key é de administrador e o perfil dos usuários guarda tokens de outras integrações: peça sempre os campos pelo
 // FieldId, nunca OtherProperties inteiro, e não devolva nem registre em log a resposta do Ploomes.
 //
 // Saldo: perfil do usuário. Férias e DayOff: funil "Adm | Organização de férias/dayoff" (a pessoa é o responsável do card).
+// Cargo: o cargo do usuário (Role). Só preenche quem está sem cargo no Open; o que foi escrito no Open nunca é trocado.
 // A ligação com o Open é pelo e-mail. Quem grava no banco é time_off_ploomes_apply (tudo ou nada).
 //
 // Secret: PLOOMES_USER_KEY. SUPABASE_URL, SUPABASE_ANON_KEY e SUPABASE_SERVICE_ROLE_KEY já vêm do ambiente.
@@ -29,7 +30,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 class PloomesError extends Error {}
 
 interface Prop { FieldId: number; IntegerValue: number | null; DateTimeValue: string | null; ObjectValueName: string | null }
-interface PloomesUser { Id: number; Email: string | null; OtherProperties: Prop[] }
+interface PloomesUser { Id: number; Email: string | null; Role: { Name: string | null } | null; OtherProperties: Prop[] }
 interface PloomesDeal { Id: number; OwnerId: number | null; StageId: number; OtherProperties: Prop[] }
 
 async function ploomesGet<T>(path: string, params: Record<string, string>): Promise<T[]> {
@@ -62,7 +63,7 @@ Deno.serve(async (req: Request) => {
   if (!user) return json({ error: 'Sessão expirada. Faça login novamente.' }, 401)
 
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
-  const { data: people, error: peopleError } = await admin.from('profiles').select('id, name, email, role').eq('active', true)
+  const { data: people, error: peopleError } = await admin.from('profiles').select('id, name, email, role, job_title').eq('active', true)
   if (peopleError) return json({ error: peopleError.message }, 500)
   if (!people.some((p) => p.id === user.id && p.role === 'admin')) return json({ error: 'Apenas administradores podem atualizar do Ploomes.' }, 403)
   if (!Deno.env.get('PLOOMES_USER_KEY')) return json({ error: 'Falta salvar a chave do Ploomes no servidor (secret PLOOMES_USER_KEY).' }, 503)
@@ -70,7 +71,7 @@ Deno.serve(async (req: Request) => {
   try {
     const from = isoDay(-HISTORY_DAYS)
     const today = isoDay(0)
-    const users = await ploomesGet<PloomesUser>('Users', { $filter: 'Suspended eq false', $select: 'Id,Email', $expand: props(Object.values(USER)) })
+    const users = await ploomesGet<PloomesUser>('Users', { $filter: 'Suspended eq false', $select: 'Id,Email', $expand: `Role($select=Name),${props(Object.values(USER))}` })
     const deals = await ploomesGet<PloomesDeal>('Deals', {
       $filter: `PipelineId eq ${PIPELINE} and StatusId ne ${LOST} and OtherProperties/any(o: o/FieldId eq ${DEAL.end} and o/DateTimeValue ge ${from}T00:00:00-03:00)`,
       $select: 'Id,OwnerId,StageId', $expand: props(Object.values(DEAL)),
@@ -81,11 +82,18 @@ Deno.serve(async (req: Request) => {
     const balances: { user_id: string; balance: number; expires_on: string | null }[] = []
     const notFound: string[] = []
     const noBalance: string[] = []
+    const newTitles: { id: string; name: string; title: string }[] = []
+    const titlesKept: { name: string; open: string; ploomes: string }[] = []
+    const noTitle: string[] = []
     for (const p of people) {
       const label = p.name || p.email || 'Sem nome'
       const u = p.email ? byEmail.get(p.email.trim().toLowerCase()) : undefined
       if (!u) { notFound.push(label); continue }
       openIdOf.set(u.Id, p.id)
+      const title = u.Role?.Name?.trim().slice(0, 80)
+      if (title && !p.job_title) newTitles.push({ id: p.id, name: label, title })
+      else if (title && title.toLowerCase() !== p.job_title.trim().toLowerCase()) titlesKept.push({ name: label, open: p.job_title, ploomes: title })
+      else if (!title && !p.job_title) noTitle.push(label)
       const balance = prop(u, USER.balance)?.IntegerValue
       if (balance == null) noBalance.push(label)
       else balances.push({ user_id: p.id, balance, expires_on: dateOf(u, USER.expires) })
@@ -108,7 +116,13 @@ Deno.serve(async (req: Request) => {
 
     const { data, error } = await admin.rpc('time_off_ploomes_apply', { p_from: from, p_people: balances, p_items: items })
     if (error) return json({ error: error.message }, 500)
-    return json({ ...data, balances: balances.length, notFound: notFound.sort(), noBalance: noBalance.sort(), invalid })
+    const titlesFilled: { name: string; title: string }[] = []
+    for (const t of newTitles) {
+      const { data: rows, error: titleError } = await admin.from('profiles').update({ job_title: t.title }).eq('id', t.id).is('job_title', null).select('id')
+      if (titleError) return json({ error: `Férias atualizadas, mas os cargos não: ${titleError.message}` }, 500)
+      if (rows.length > 0) titlesFilled.push({ name: t.name, title: t.title })
+    }
+    return json({ ...data, titlesFilled, titlesKept, noTitle: noTitle.sort(), balances: balances.length, notFound: notFound.sort(), noBalance: noBalance.sort(), invalid })
   } catch (e) {
     if (e instanceof PloomesError) return json({ error: e.message }, 502)
     console.error('[ploomes-time-off]', e instanceof Error ? e.message : 'erro')

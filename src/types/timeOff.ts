@@ -125,6 +125,10 @@ export interface PloomesSyncResult {
   /** Pessoas do Open sem usuário ativo no Ploomes com o mesmo e-mail. */
   notFound: string[]
   noBalance: string[]
+  /** Cargos. Ausentes enquanto a função do servidor não for atualizada. O que já tem cargo no Open nunca é trocado. */
+  titlesFilled?: { name: string; title: string }[]
+  titlesKept?: { name: string; open: string; ploomes: string }[]
+  noTitle?: string[]
   /** Cards sem datas ou tipo válidos. */
   invalid: number
 }

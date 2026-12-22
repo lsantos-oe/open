@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import { useToastStore } from '@/stores/useToastStore'
+import { useAppStore } from '@/store/useAppStore'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { syncPloomes } from '@/utils/ploomesSync'
 import { effectiveKind } from '@/utils/timeOff'
@@ -184,7 +185,7 @@ export const useTimeOffStore = create<TimeOffStore>((set, get) => ({
   async syncFromPloomes() {
     try {
       const result = await syncPloomes()
-      await get().load()
+      await Promise.all([get().load(), useAppStore.getState().loadTeamDirectory()])
       return result
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Erro ao atualizar do Ploomes')

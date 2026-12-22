@@ -15,6 +15,7 @@ import { SortableHeader } from '@/components/ui/SortableHeader'
 import { MultiSelect } from '@/components/ui/MultiSelect'
 import { ViewToggle } from '@/components/ui/ViewToggle'
 import { OrgChart } from '@/components/people/OrgChart'
+import { PloomesSyncButton } from '@/components/timeoff/PloomesSyncButton'
 import { PersonModal } from '@/components/people/PersonModal'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { UsersGroupIcon } from '@/components/ui/icons'
@@ -153,6 +154,7 @@ function UsersManagementPanel() {
             />
           </Field>
         </FilterMenu>
+        <PloomesSyncButton />
         <Button size="sm" onClick={openInvite}>{t('addBtn.user')}</Button>
       </div>
 
