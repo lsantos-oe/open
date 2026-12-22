@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { addDays, format } from 'date-fns'
+import { addDays, format, parseISO } from 'date-fns'
+import { ptBR } from 'date-fns/locale'
+import { useAppStore } from '@/store/useAppStore'
 import { useTimeOffStore } from '@/stores/useTimeOffStore'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -12,6 +14,8 @@ import { BulkCreditsModal } from '@/components/timeoff/BulkCreditsModal'
 import { RequestDetailModal } from '@/components/timeoff/RequestDetailModal'
 import { PloomesSyncButton } from '@/components/timeoff/PloomesSyncButton'
 import { useTimeOffContext } from '@/components/timeoff/useTimeOffContext'
+import { useTeamView } from '@/components/timeoff/useTeamView'
+import { ViewToggle } from '@/components/ui/ViewToggle'
 import type { TimeOffKind } from '@/types/timeOff'
 import { periodsText } from '@/utils/timeOff'
 import { localTodayISO } from '@/utils/closeOut'
@@ -21,24 +25,27 @@ export default function TimeOffPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
   const { directory, me, isAdmin, day, nameOf, canApprove } = useTimeOffContext()
+  const { canSwitch, view, setView, asLeader, inView, actsOn } = useTeamView()
   const { load, loaded, error, loading, balances, requests, absences } = useTimeOffStore()
   const [creating, setCreating] = useState<{ userId?: string; kind?: TimeOffKind } | null>(null)
 
+  const { holidays, holidayNames } = useAppStore((s) => s.settings)
   const [bulk, setBulk] = useState(false)
 
   const requestId = params.get('request')
   // Recarrega ao entrar e ao chegar por uma notificação: outra pessoa pode ter mudado algo
   useEffect(() => { void load() }, [load, requestId])
 
-  const people = useMemo(
+  const everyone = useMemo(
     () => directory.filter((p) => (p.id !== me || isAdmin) && balances[p.id] && p.active).map((p) => ({ id: p.id, name: p.name ?? p.email ?? '—' })),
     [directory, balances, me, isAdmin],
   )
+  const people = useMemo(() => everyone.filter((p) => inView(p.id)), [everyone, inView])
   const hasTeam = isAdmin || people.length > 0
   const tab = params.get('tab') === 'team' && hasTeam ? 'team' : 'me'
-  const person = tab === 'team' ? people.find((p) => p.id === params.get('person')) : undefined
+  const person = tab === 'team' ? everyone.find((p) => p.id === params.get('person')) : undefined
   const request = requests.find((r) => r.id === requestId)
-  const waiting = requests.filter((r) => r.status === 'pending' && r.source === 'open' && canApprove(r.userId)).length
+  const waiting = requests.filter((r) => r.status === 'pending' && r.source === 'open' && actsOn(r.userId)).length
 
   function go(patch: Record<string, string | null>, replace = false) {
     setParams((prev) => {
@@ -51,6 +58,7 @@ export default function TimeOffPage() {
 
   const today = localTodayISO()
   const horizon = format(addDays(new Date(), 30), 'yyyy-MM-dd')
+  const nextHolidays = holidays.filter((h) => h >= today).slice(0, 4)
   const away = absences.filter((a) => a.userId !== me && a.endDate >= today && a.startDate <= horizon)
 
   if (!loaded) {
@@ -71,20 +79,26 @@ export default function TimeOffPage() {
         {tab === 'me' ? <>
           <Button size="sm" variant="secondary" onClick={() => setCreating({ userId: me, kind: 'extra' })}>Registrar trabalho extra</Button>
           <Button size="sm" onClick={() => setCreating({ userId: me, kind: 'day_off' })}>Pedir folga ou férias</Button>
-        </> : (!person || canApprove(person.id)) && (isAdmin || people.some((p) => canApprove(p.id))) && <>
-          {!person && isAdmin && <PloomesSyncButton />}
+        </> : (!person || canApprove(person.id)) && (isAdmin || people.some((p) => actsOn(p.id))) && <>
+          {!person && isAdmin && !asLeader && <PloomesSyncButton />}
           {!person && <Button size="sm" variant="secondary" onClick={() => setBulk(true)}>Lançar em tabela</Button>}
           <Button size="sm" onClick={() => setCreating({ userId: person?.id })}>{person ? 'Lançar para esta pessoa' : 'Lançar para alguém'}</Button>
         </>}
       </div>
 
       {hasTeam && (
-        <div className="flex gap-1 mb-6" role="tablist">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-6"><div className="flex gap-1" role="tablist">
           {([['me', 'Meu painel'], ['team', `Minha equipe${waiting ? ` (${waiting})` : ''}`]] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => go({ tab: id === 'team' ? 'team' : null, person: null })}
               className="px-3 py-1.5 text-[13px] font-medium rounded-full transition-colors hover:text-[var(--text-primary)]"
               style={{ background: tab === id ? 'var(--surface-subtle)' : 'transparent', color: tab === id ? 'var(--text-primary)' : 'var(--text-tertiary)' }}>{label}</button>
           ))}
+        </div>
+          {canSwitch && tab === 'team' && !person && (
+            <div className="ml-auto" role="group" aria-label="Ver Minha equipe como">
+              <ViewToggle value={view} onChange={setView} options={[{ value: 'leader', label: 'Visão de líder' }, { value: 'admin', label: 'Visão de admin' }]} />
+            </div>
+          )}
         </div>
       )}
 
@@ -98,6 +112,14 @@ export default function TimeOffPage() {
             ))}</ul>
           )}
         </Card>
+        {nextHolidays.length > 0 && (
+          <Card title="Próximos feriados">
+            <ul className="space-y-1.5">{nextHolidays.map((h) => (
+              <li key={h} className="flex justify-between gap-3 text-[13px]"><span className="min-w-0" style={{ color: 'var(--text-primary)' }}>{holidayNames[h] ?? 'Feriado'}</span>
+                <span className="text-right whitespace-nowrap" style={{ color: 'var(--text-secondary)' }}>{format(parseISO(h), 'EEEE', { locale: ptBR })}, {day(h)}</span></li>
+            ))}</ul>
+          </Card>
+        )}
       </>}
       {tab === 'team' && !person && <TeamPanel people={people} onOpen={open} onPerson={(id) => go({ person: id })} />}
       {tab === 'team' && person && <>

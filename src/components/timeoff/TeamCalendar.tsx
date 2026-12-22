@@ -9,6 +9,7 @@ import { localTodayISO } from '@/utils/closeOut'
 import { Card } from './PersonPanel'
 
 const COLOR = { absence: 'var(--oe-primary)', clt: 'var(--text-secondary)', extra: 'var(--color-success-text)' }
+const HOLIDAY_BG = 'var(--badge-amber-bg)'
 const WEEK = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
 
 /** Pessoas nas linhas, dias do mês nas colunas. Pedidos em análise aparecem claros. */
@@ -37,7 +38,7 @@ export function TeamCalendar({ people, onOpen }: { people: { id: string; name: s
         <table className="w-full text-[11.5px]" style={{ borderCollapse: 'separate', borderSpacing: 1, minWidth: 820 }}>
           <thead><tr>
             <th className="sticky left-0" style={{ background: 'var(--surface-card)' }} />
-            {days.map((d) => <th key={d.iso} title={d.holiday} className="font-medium text-center" style={{ width: 22, color: d.iso === today ? 'var(--oe-primary)' : 'var(--text-tertiary)' }}><span className="block" style={{ opacity: 0.7 }}>{WEEK[d.w]}</span>{d.n}</th>)}
+            {days.map((d) => <th key={d.iso} title={d.holiday} className="font-medium text-center" style={{ width: 22, borderRadius: 4, background: d.holiday ? HOLIDAY_BG : undefined, color: d.iso === today ? 'var(--oe-primary)' : d.holiday ? 'var(--color-warning-text)' : 'var(--text-tertiary)' }}><span className="block" style={{ opacity: 0.7 }}>{WEEK[d.w]}</span>{d.n}</th>)}
           </tr></thead>
           <tbody>
             {people.map((p) => {
@@ -48,7 +49,7 @@ export function TeamCalendar({ people, onOpen }: { people: { id: string; name: s
                   {days.map((d) => {
                     const hits = own.filter((r) => r.startDate <= d.iso && r.endDate >= d.iso && (r.kind === 'extra' || r.kind === 'clt_vacation' || !d.off))
                     const r = hits.find((x) => isAbsenceKind(x.kind)) ?? hits[0]
-                    const bg = d.off ? 'var(--badge-gray-bg)' : 'var(--surface-subtle)'
+                    const bg = d.holiday ? HOLIDAY_BG : d.off ? 'var(--badge-gray-bg)' : 'var(--surface-subtle)'
                     if (!r) return <td key={d.iso} style={{ height: 24, background: bg, borderRadius: 4 }} title={d.holiday} />
                     const color = r.kind === 'extra' ? COLOR.extra : r.kind === 'clt_vacation' ? COLOR.clt : COLOR.absence
                     const label = hits.map((x) => `${kindLabel(x)}${x.kind === 'day_off' || x.kind === 'extra' ? `, ${periodsText(x.periods)}` : ''}${x.status === 'pending' ? ' (em análise)' : ''}`).join('; ')
@@ -68,8 +69,12 @@ export function TeamCalendar({ people, onOpen }: { people: { id: string; name: s
       </div>
       <div className="flex gap-4 flex-wrap mt-3 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
         {([['Folga, DayOff ou férias com créditos', COLOR.absence], ['Férias CLT', COLOR.clt], ['Trabalho extra', COLOR.extra]] as const).map(([l, c]) => <span key={l} className="flex items-center gap-1.5"><span style={{ width: 10, height: 10, borderRadius: 3, background: c }} />{l}</span>)}
+        <span className="flex items-center gap-1.5"><span style={{ width: 10, height: 10, borderRadius: 3, background: HOLIDAY_BG }} />Feriado</span>
         <span>Mais claro: em análise</span>
       </div>
+      {days.some((d) => d.holiday) && <p className="mt-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+        {days.filter((d) => d.holiday).map((d) => `${d.n}: ${d.holiday}`).join(' · ')}
+      </p>}
     </Card>
   )
 }

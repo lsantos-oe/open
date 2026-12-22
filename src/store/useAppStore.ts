@@ -1,3 +1,4 @@
+import { mergeHolidays } from '@/utils/holidaysSP'
 import { taskLink } from '@/utils/notificationLinks'
 import { isDocumentationName } from '@/utils/documentation'
 import { CloseOutTarget, isClosingIncidentStatus, localTodayISO, openTasksOfIncident, openTasksOfProject } from '@/utils/closeOut'
@@ -483,6 +484,8 @@ interface AppStore {
   createIncidentTemplate: (data: Omit<IncidentTemplate, 'id'>) => string
   updateIncidentTemplate: (template: IncidentTemplate) => void
   deleteIncidentTemplate: (id: string) => void
+  /** Acrescenta os feriados de São Paulo do ano. Lê o banco na hora para nunca apagar o que já está lá. Devolve quantos entraram, ou null se falhou. */
+  importHolidays: (year: number) => Promise<number | null>
   addHoliday: (date: string, name?: string) => void
   removeHoliday: (date: string) => void
 
@@ -3142,6 +3145,20 @@ export const useAppStore = create<AppStore>()(
           const { error } = await supabase.from('app_templates').delete().eq('id', id)
           if (error) throw new Error(error.message)
         })
+      },
+
+      async importHolidays(year) {
+        const { data, error } = await supabase.from('settings').select('value').eq('key', 'config').maybeSingle()
+        if (error) return null
+        const saved = (data?.value ?? {}) as Partial<AppSettings>
+        const { missing, holidays, holidayNames } = mergeHolidays(year, saved.holidays ?? [], saved.holidayNames ?? {})
+        if (missing > 0) {
+          const { error: failed } = await supabase.from('settings')
+            .upsert({ key: 'config', value: { ...saved, holidays, holidayNames }, updated_at: new Date().toISOString(), updated_by: getUserId() }, { onConflict: 'key' })
+          if (failed) return null
+        }
+        set((s) => ({ settings: { ...s.settings, holidays, holidayNames } }))
+        return missing
       },
 
       addHoliday(date, name) {

@@ -14,6 +14,7 @@ import { Modal } from '@/components/ui/Modal'
 import { PeoplePanel } from '@/pages/UsersPage'
 import { SquadsPanel } from '@/components/people/SquadsPanel'
 import { TimeOffRulesForm } from '@/components/timeoff/TimeOffRulesForm'
+import { mergeHolidays } from '@/utils/holidaysSP'
 import RichTextInput from '@/components/editor/RichTextInput'
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
@@ -76,7 +77,7 @@ export default function SettingsPage() {
   const { addToast } = useToastStore()
   const [aiApiKey, setAiApiKey] = useState('')
   const {
-    settings, updateSettings, addHoliday, removeHoliday,
+    settings, updateSettings, importHolidays, addHoliday, removeHoliday,
     archivedProjects, archivedProjectsLoaded, loadArchivedProjects, unarchiveProject, hideProject,
     archivedClients, archivedClientsLoaded, loadArchivedClients, unarchiveClient,
     incidents, updateIncidentStatus,
@@ -103,6 +104,13 @@ export default function SettingsPage() {
   function changeHomepageTab(v: string) {
     setHomepageTab(v)
     localStorage.setItem(HOMEPAGE_KEY, v)
+  }
+
+  const sp2027 = mergeHolidays(2027, settings.holidays, settings.holidayNames)
+  async function loadSp2027() {
+    const added = await importHolidays(2027)
+    if (added === null) { addToast('Não foi possível carregar os feriados. Tente de novo.'); return }
+    addToast(`${added} ${added === 1 ? 'feriado adicionado' : 'feriados adicionados'}`, 'success')
   }
 
   function handleAddHoliday() {
@@ -347,6 +355,12 @@ export default function SettingsPage() {
               Adicionar
             </Button>
           </div>}
+          {isAdmin && sp2027.missing > 0 && (
+            <div className="flex items-center justify-between gap-3 flex-wrap mb-4 p-3 rounded-[var(--radius-lg)] bg-[var(--surface-subtle)]">
+              <p className="text-[13px] text-[var(--text-secondary)]">Feriados de São Paulo em 2027: nacionais, estaduais e municipais. {sp2027.missing === 1 ? 'Falta 1.' : `Faltam ${sp2027.missing}.`}</p>
+              <Button size="sm" onClick={loadSp2027}>Carregar feriados de 2027</Button>
+            </div>
+          )}
           {settings.holidays.length === 0 ? (
             <p className="text-sm text-[var(--text-tertiary)]">Nenhum feriado cadastrado.</p>
           ) : (

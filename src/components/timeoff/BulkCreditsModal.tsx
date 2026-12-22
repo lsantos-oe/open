@@ -11,6 +11,7 @@ import { fmtSigned } from '@/utils/timeOff'
 import { localTodayISO } from '@/utils/closeOut'
 import { BulkRow, dayKind, extraCredit, isBlank, newRow, parseDays, rowProblem, rowsFromPaste } from '@/utils/timeOffBulk'
 import { amountColor } from './PersonPanel'
+import { useTeamView } from './useTeamView'
 import { useTimeOffContext } from './useTimeOffContext'
 
 const PERIODS: { id: string; label: string }[] = [
@@ -22,7 +23,8 @@ const MAX_ROWS = 300
 
 /** Vários créditos de uma vez: digitando na tabela ou colando do Excel. */
 export function BulkCreditsModal({ onClose }: { onClose: () => void }) {
-  const { directory, canApprove } = useTimeOffContext()
+  const { directory } = useTimeOffContext()
+  const { actsOn: canApprove } = useTeamView()
   const { rules, loadRules, submitMany } = useTimeOffStore()
   const { holidays, workdays, dateFormat } = useAppStore((s) => s.settings)
   const [rows, setRows] = useState<BulkRow[]>(() => [newRow(), newRow(), newRow()])

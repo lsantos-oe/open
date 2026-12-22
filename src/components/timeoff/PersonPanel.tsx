@@ -68,7 +68,7 @@ export function PersonPanel({ userId, onOpen }: { userId: string; onOpen: (id: s
         {stat('Créditos disponíveis', fmtDays(b.available), 'já podem ser usados', b.available < 0 ? 'var(--color-danger-text)' : undefined)}
         {stat('Previsto', b.planned ? fmtSigned(b.planned) : '0 dia', 'aprovado, entra quando a data chegar')}
         {stat('Em análise', b.pending ? fmtSigned(b.pending) : '0 dia', `${pending.length} ${pending.length === 1 ? 'pedido aguarda' : 'pedidos aguardam'} aprovação`)}
-        {c && stat('Férias CLT', fmtDays(c.balance), `${c.expiresOn ? `vencem em ${day(c.expiresOn)} · ` : ''}Ploomes, lido em ${day(localDay(c.syncedAt))}`, c.balance < 0 ? 'var(--color-danger-text)' : undefined)}
+        {c && stat('Férias CLT', fmtDays(c.balance), `${c.expiresOn ? `vencem em ${day(c.expiresOn)} · ` : ''}peça ao DP, pelo Ploomes · lido em ${day(localDay(c.syncedAt))}`, c.balance < 0 ? 'var(--color-danger-text)' : undefined)}
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-4">
         <Card title="Próximas ausências">{absences.length ? absences.map((r) => <RequestRow key={r.id} r={r} onOpen={onOpen} />) : <Empty>Nenhuma folga ou férias marcada.</Empty>}</Card>

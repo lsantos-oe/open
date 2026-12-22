@@ -12,13 +12,14 @@ import { DAY_LABEL, effectiveKind, fmtDays, fmtSigned, isAbsenceKind, KIND_LABEL
 import { dayKind } from '@/utils/timeOffBulk'
 import { localTodayISO } from '@/utils/closeOut'
 import { ConflictList } from './ConflictList'
+import { useTeamView } from './useTeamView'
 import { useTimeOffContext } from './useTimeOffContext'
 
 const HELP: Record<TimeOffKind, string> = {
   extra: 'Trabalho feito ou previsto fora do normal: noite de dia útil, sábado, domingo ou feriado. Depois de aprovado e quando a data chegar, vira crédito.',
   day_off: 'Meio período ou dias inteiros, descontados dos créditos.',
   credit_vacation: 'Vários dias seguidos, descontados dos créditos. Só os dias úteis descontam.',
-  clt_vacation: 'O Open só registra as datas. O saldo de férias CLT é do RH/DP e nada é descontado dos créditos.',
+  clt_vacation: 'Pedidas pelo processo do DP, no Ploomes.',
   adjustment: 'Soma ou desconta dias direto, com a justificativa no extrato (saldo inicial, prêmio, aniversário, correção).',
 }
 
@@ -48,10 +49,11 @@ interface Props {
 
 export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', onClose, onCreated }: Props) {
   const { directory, me, day, nameOf, canApprove, conflictsOf } = useTimeOffContext()
+  const { actsOn } = useTeamView()
   const { preview, submit, rules, loadRules } = useTimeOffStore()
   const clients = useAppStore((s) => s.clients)
   const projects = useAppStore((s) => s.projects)
-  const { holidays, workdays } = useAppStore((s) => s.settings)
+  const { holidays, holidayNames, workdays } = useAppStore((s) => s.settings)
   const [userId, setUserId] = useState(fixedUser ?? '')
   const [kind, setKind] = useState<TimeOffKind>(initialKind)
   const [start, setStart] = useState('')
@@ -70,7 +72,7 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
   const approver = !!userId && canApprove(userId)
   // Lançado por quem aprova já nasce aprovado; folga e férias do próprio administrador continuam como pedido
   const direct = approver && (userId !== me || kind === 'adjustment' || kind === 'extra')
-  const kinds = (['day_off', 'extra', 'credit_vacation', 'clt_vacation', ...(approver ? ['adjustment'] : [])] as TimeOffKind[])
+  const kinds = (['day_off', 'extra', 'credit_vacation', ...(approver ? ['adjustment'] : [])] as TimeOffKind[])
 
   const realEnd = kind === 'adjustment' ? start : end || start
   const needsPeriods = kind === 'extra' || kind === 'day_off'
@@ -124,6 +126,7 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
     onCreated(id)
   }
 
+  const inRange = ready ? holidays.filter((h) => h >= start && h <= realEnd) : []
   const dayOffShape = periods.length === 2 ? 'full' : periods[0]
   const workdaysSkipped = kind === 'extra' && ready
     ? eachDayOfInterval({ start: parseISO(start), end: parseISO(realEnd) }).filter((d) => dayKind(format(d, 'yyyy-MM-dd'), holidays, workdays) === 'weekday').length : 0
@@ -141,12 +144,17 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
         {!fixedUser && (
           <Field label="Pessoa" required>
             <SearchableSelect value={userId} onChange={(id) => { setUserId(id); if (kind === 'adjustment' && !canApprove(id)) changeKind('day_off') }} placeholder="Escolha a pessoa"
-              options={directory.filter((p) => p.active && canApprove(p.id)).map((p) => ({ id: p.id, label: `${p.name ?? p.email ?? '—'}${p.id === me ? ' (você)' : ''}` }))} />
+              options={directory.filter((p) => p.active && actsOn(p.id)).map((p) => ({ id: p.id, label: `${p.name ?? p.email ?? '—'}${p.id === me ? ' (você)' : ''}` }))} />
           </Field>
         )}
         <Field label="Tipo">
           <Pills value={[kind]} options={kinds.map((k) => ({ id: k, label: KIND_LABEL[k] }))} onToggle={changeKind} />
           <p className="text-[12px] pt-1" style={{ color: 'var(--text-tertiary)' }}>{HELP[kind]}</p>
+          {(kind === 'day_off' || kind === 'credit_vacation') && (
+            <p className="mt-2 rounded-[var(--radius-lg)] px-3 py-2 text-[12.5px]" style={{ background: 'var(--badge-amber-bg)', color: 'var(--text-secondary)' }}>
+              <strong style={{ color: 'var(--text-primary)' }}>Férias CLT</strong> não são pedidas aqui: siga o processo do DP, no Ploomes. Depois elas aparecem no Open.
+            </p>
+          )}
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
@@ -214,6 +222,7 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
                       Saldo na data: {fmtDays(current.data.balance)}. Depois: <strong style={{ color: current.data.after < 0 ? 'var(--color-danger-text)' : undefined }}>{fmtDays(current.data.after)}</strong>.
                     </p>
                   )}
+                  {inRange.length > 0 && <p className="mt-1" style={{ color: 'var(--text-secondary)' }}>{inRange.length === 1 ? 'Feriado' : 'Feriados'} no período: {inRange.map((h) => `${holidayNames[h] ?? 'Feriado'} (${day(h)})`).join(', ')}.</p>}
                   {overLimit && <p className="mt-1" style={{ color: 'var(--color-danger-text)' }}>Passa do limite negativo de {fmtDays(current.data.negativeLimit)}.</p>}
                 </>
               )}

@@ -15,22 +15,24 @@ import { amountColor, Card } from './PersonPanel'
 import { AvailableDays } from './AvailableDays'
 import { NextAbsence } from './NextAbsence'
 import { TeamCalendar } from './TeamCalendar'
+import { useTeamView } from './useTeamView'
 import { useTimeOffContext } from './useTimeOffContext'
 
 interface Props { people: { id: string; name: string }[]; onOpen: (requestId: string) => void; onPerson: (userId: string) => void }
 
 export function TeamPanel({ people, onOpen, onPerson }: Props) {
-  const { directory, me, day, nameOf, canApprove, conflictsOf, undecidedOf } = useTimeOffContext()
+  const { directory, me, day, nameOf, conflictsOf, undecidedOf } = useTimeOffContext()
+  const { inView, actsOn: canApprove } = useTeamView()
   const { requests, balances, clt, decide, submit } = useTimeOffStore()
   const [credit, setCredit] = useState<Record<string, { days: string; reason: string }>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const today = localTodayISO()
   // o que está em análise no Ploomes se decide por lá
-  const pending = requests.filter((r) => r.status === 'pending' && r.source === 'open').sort((a, b) => a.startDate.localeCompare(b.startDate))
+  const pending = requests.filter((r) => inView(r.userId) && r.status === 'pending' && r.source === 'open').sort((a, b) => a.startDate.localeCompare(b.startDate))
   const queue = pending.filter((r) => canApprove(r.userId))
   const waitingOthers = pending.filter((r) => !canApprove(r.userId) && r.userId !== me)
-  const undecided = requests.filter((r) => r.status === 'approved' && isAbsenceKind(r.kind) && r.endDate >= today)
+  const undecided = requests.filter((r) => inView(r.userId) && r.status === 'approved' && isAbsenceKind(r.kind) && r.endDate >= today)
     .map((r) => ({ r, n: undecidedOf(r).length })).filter((x) => x.n > 0).sort((a, b) => a.r.startDate.localeCompare(b.r.startDate))
   const shown = people.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()))
 
