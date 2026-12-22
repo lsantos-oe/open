@@ -25,6 +25,12 @@ export const STATUS_STYLE: Record<TimeOffStatus, { label: string; variant: Badge
   cancelled: { label: 'Cancelado', variant: 'gray' },
 }
 
+type Labeled = Pick<TimeOffRequest, 'kind' | 'source'>
+/** DayOff do Ploomes é uma folga que não gasta créditos. */
+export const kindLabel = (r: Labeled) => (r.source === 'ploomes' && r.kind === 'day_off' ? 'DayOff' : KIND_LABEL[r.kind])
+/** Férias CLT e o que vem do Ploomes não mexem nos créditos. */
+export const usesCredits = (r: Labeled) => r.kind !== 'clt_vacation' && r.source !== 'ploomes'
+
 export const isAbsenceKind = (k: TimeOffKind) => k === 'day_off' || k === 'credit_vacation' || k === 'clt_vacation'
 
 const num = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })

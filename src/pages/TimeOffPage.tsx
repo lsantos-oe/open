@@ -10,6 +10,7 @@ import { TeamPanel } from '@/components/timeoff/TeamPanel'
 import { NewRequestModal } from '@/components/timeoff/NewRequestModal'
 import { BulkCreditsModal } from '@/components/timeoff/BulkCreditsModal'
 import { RequestDetailModal } from '@/components/timeoff/RequestDetailModal'
+import { PloomesSyncButton } from '@/components/timeoff/PloomesSyncButton'
 import { useTimeOffContext } from '@/components/timeoff/useTimeOffContext'
 import type { TimeOffKind } from '@/types/timeOff'
 import { periodsText } from '@/utils/timeOff'
@@ -37,7 +38,7 @@ export default function TimeOffPage() {
   const tab = params.get('tab') === 'team' && hasTeam ? 'team' : 'me'
   const person = tab === 'team' ? people.find((p) => p.id === params.get('person')) : undefined
   const request = requests.find((r) => r.id === requestId)
-  const waiting = requests.filter((r) => r.status === 'pending' && canApprove(r.userId)).length
+  const waiting = requests.filter((r) => r.status === 'pending' && r.source === 'open' && canApprove(r.userId)).length
 
   function go(patch: Record<string, string | null>, replace = false) {
     setParams((prev) => {
@@ -71,6 +72,7 @@ export default function TimeOffPage() {
           <Button size="sm" variant="secondary" onClick={() => setCreating({ userId: me, kind: 'extra' })}>Registrar trabalho extra</Button>
           <Button size="sm" onClick={() => setCreating({ userId: me, kind: 'day_off' })}>Pedir folga ou férias</Button>
         </> : (!person || canApprove(person.id)) && (isAdmin || people.some((p) => canApprove(p.id))) && <>
+          {!person && isAdmin && <PloomesSyncButton />}
           {!person && <Button size="sm" variant="secondary" onClick={() => setBulk(true)}>Lançar em tabela</Button>}
           <Button size="sm" onClick={() => setCreating({ userId: person?.id })}>{person ? 'Lançar para esta pessoa' : 'Lançar para alguém'}</Button>
         </>}

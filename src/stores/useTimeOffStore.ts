@@ -2,8 +2,9 @@ import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import { useToastStore } from '@/stores/useToastStore'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { syncPloomes } from '@/utils/ploomesSync'
 import type {
-  TaskDecisionKind, TimeOffAbsence, TimeOffBalance, TimeOffInput, TimeOffLedgerRow, TimeOffPreview, TimeOffRequest, TimeOffRules, TimeOffTaskDecision,
+  PloomesSyncResult, TaskDecisionKind, TimeOffAbsence, TimeOffBalance, TimeOffClt, TimeOffInput, TimeOffLedgerRow, TimeOffPreview, TimeOffRequest, TimeOffRules, TimeOffTaskDecision,
 } from '@/types/timeOff'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -13,6 +14,8 @@ interface TimeOffStore {
   ledger: TimeOffLedgerRow[]
   /** Uma entrada por pessoa que o usuário pode ver (ele, os liderados diretos e indiretos; admin, todos). */
   balances: Record<string, TimeOffBalance>
+  /** Saldo CLT lido do Ploomes, de quem o usuário pode ver. */
+  clt: Record<string, TimeOffClt>
   decisions: TimeOffTaskDecision[]
   /** Ausências aprovadas do time inteiro (só quem e quando), de 60 dias atrás a um ano à frente. */
   absences: TimeOffAbsence[]
@@ -30,6 +33,8 @@ interface TimeOffStore {
   submitMany: (inputs: TimeOffInput[]) => Promise<(string | null)[]>
   decide: (id: string, approve: boolean, note?: string) => Promise<boolean>
   cancel: (id: string, note?: string) => Promise<boolean>
+  /** Lê o Ploomes no servidor e recarrega. Devolve null se falhou (a mensagem já foi mostrada). */
+  syncFromPloomes: () => Promise<PloomesSyncResult | null>
   recordDecision: (requestId: string, entry: { id: string; name: string }, decision: TaskDecisionKind, detail?: string) => Promise<boolean>
 }
 
@@ -40,7 +45,7 @@ function toRequest(r: any): TimeOffRequest {
     id: r.id, userId: r.user_id, kind: r.kind, startDate: r.start_date, endDate: r.end_date,
     periods: r.periods ?? [], amount: Number(r.amount), breakdown: r.breakdown ?? [],
     clientId: r.client_id ?? undefined, projectId: r.project_id ?? undefined, description: r.description ?? undefined,
-    status: r.status, createdBy: r.created_by ?? undefined, createdAt: r.created_at,
+    status: r.status, source: r.source ?? 'open', createdBy: r.created_by ?? undefined, createdAt: r.created_at,
     decidedBy: r.decided_by ?? undefined, decidedAt: r.decided_at ?? undefined, decisionNote: r.decision_note ?? undefined,
     cancelledBy: r.cancelled_by ?? undefined, cancelledAt: r.cancelled_at ?? undefined, cancelNote: r.cancel_note ?? undefined,
   }
@@ -69,7 +74,7 @@ const rpcSubmit = (input: TimeOffInput) => supabase.rpc('time_off_submit', {
 const isoIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
 
 export const useTimeOffStore = create<TimeOffStore>((set, get) => ({
-  requests: [], ledger: [], balances: {}, decisions: [], absences: [], rules: null,
+  requests: [], ledger: [], balances: {}, clt: {}, decisions: [], absences: [], rules: null,
   loaded: false, loading: false, error: null,
 
   // Em sequência de propósito (ver App.tsx): chamadas simultâneas disputam a trava de sessão do gotrue-js.
@@ -81,11 +86,14 @@ export const useTimeOffStore = create<TimeOffStore>((set, get) => ({
       if (balances.error) throw new Error(balances.error.message)
       const requests = await fetchAll((a, b) => supabase.from('time_off_requests').select('*').order('start_date', { ascending: false }).order('id').range(a, b))
       const ledger = await fetchAll((a, b) => supabase.from('time_off_ledger').select('*').order('id', { ascending: false }).range(a, b))
+      // sem a migração do Ploomes, a página continua funcionando sem o saldo CLT
+      const clt = await supabase.from('time_off_clt').select('user_id, balance, expires_on, synced_at')
       const decisions = await fetchAll((a, b) => supabase.from('time_off_task_decisions').select('*').order('request_id').order('entry_id').range(a, b))
       const absences = await supabase.rpc('time_off_absences', { p_from: isoIn(-60), p_to: isoIn(365) })
       if (absences.error) throw new Error(absences.error.message)
       set({
         balances: Object.fromEntries(((balances.data ?? []) as any[]).map((b) => [b.user_id, { available: Number(b.available), planned: Number(b.planned), pending: Number(b.pending) }])),
+        clt: Object.fromEntries(((clt.data ?? []) as any[]).map((c) => [c.user_id, { balance: Number(c.balance), expiresOn: c.expires_on ?? undefined, syncedAt: c.synced_at }])),
         requests: requests.map(toRequest),
         ledger: ledger.map((l) => ({
           id: l.id, userId: l.user_id, requestId: l.request_id, amount: Number(l.amount), effectiveDate: l.effective_date,
@@ -169,6 +177,17 @@ export const useTimeOffStore = create<TimeOffStore>((set, get) => ({
     if (error) toast(error.message)
     await get().load()
     return !error
+  },
+
+  async syncFromPloomes() {
+    try {
+      const result = await syncPloomes()
+      await get().load()
+      return result
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Erro ao atualizar do Ploomes')
+      return null
+    }
   },
 
   async recordDecision(requestId, entry, decision, detail) {

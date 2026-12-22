@@ -25,6 +25,8 @@ export interface TimeOffRequest {
   projectId?: string
   description?: string
   status: TimeOffStatus
+  /** 'ploomes': veio da leitura do Ploomes; só muda por lá. */
+  source: 'open' | 'ploomes'
   createdBy?: string
   createdAt: string
   decidedBy?: string
@@ -103,4 +105,26 @@ export interface TimeOffAbsence {
   startDate: string
   endDate: string
   periods: TimeOffPeriod[]
+}
+
+/** Saldo de férias CLT, como está no perfil da pessoa no Ploomes. */
+export interface TimeOffClt {
+  balance: number
+  expiresOn?: string
+  syncedAt: string
+}
+
+/** Resultado de "Atualizar do Ploomes". */
+export interface PloomesSyncResult {
+  balances: number
+  created: number
+  updated: number
+  removed: number
+  /** Já havia folga ou férias lançada no Open nas mesmas datas. */
+  skipped: { user_id: string; start_date: string; end_date: string }[]
+  /** Pessoas do Open sem usuário ativo no Ploomes com o mesmo e-mail. */
+  notFound: string[]
+  noBalance: string[]
+  /** Cards sem datas ou tipo válidos. */
+  invalid: number
 }

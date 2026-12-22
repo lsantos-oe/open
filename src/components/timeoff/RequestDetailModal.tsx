@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Field, Textarea } from '@/components/ui/Input'
 import type { TimeOffRequest } from '@/types/timeOff'
-import { DAY_LABEL, fmtDays, fmtSigned, isAbsenceKind, KIND_LABEL, requestWhen, STATUS_STYLE } from '@/utils/timeOff'
+import { DAY_LABEL, fmtDays, fmtSigned, isAbsenceKind, kindLabel, requestWhen, STATUS_STYLE, usesCredits } from '@/utils/timeOff'
 import { localTodayISO } from '@/utils/closeOut'
 import { ConflictList } from './ConflictList'
 import { TaskResolution } from './TaskResolution'
@@ -29,7 +29,9 @@ export function RequestDetailModal({ request: r, onClose }: { request: TimeOffRe
   const absence = isAbsenceKind(r.kind)
   const mine = r.userId === me
   const today = localTodayISO()
-  const canCancel = (r.status === 'pending' && (mine || approver)) || (r.status === 'approved' && (approver || (mine && absence && r.startDate > today)))
+  const fromPloomes = r.source === 'ploomes'
+  const canDecide = r.status === 'pending' && approver && !fromPloomes
+  const canCancel = !fromPloomes && ((r.status === 'pending' && (mine || approver)) || (r.status === 'approved' && (approver || (mine && absence && r.startDate > today))))
   const balance = balances[r.userId]
   const upcoming = absence && r.endDate >= today
   // O que já mudou não é desfeito: a pessoa precisa saber antes de cancelar
@@ -53,11 +55,11 @@ export function RequestDetailModal({ request: r, onClose }: { request: TimeOffRe
     <Button variant="danger" disabled={busy} onClick={() => run(() => cancel(r.id, note), r.status === 'approved' && r.amount !== 0 ? 'Cancelado e estornado no extrato' : 'Cancelado', true)}>Confirmar cancelamento</Button>
   </> : <>
     {canCancel && <Button variant="ghost" onClick={() => setStep('cancel')}>{r.status === 'approved' && !absence ? 'Estornar' : mine && r.status === 'pending' ? 'Cancelar pedido' : 'Cancelar'}</Button>}
-    {r.status === 'pending' && approver && <>
+    {canDecide && <>
       <Button variant="danger" onClick={() => setStep('reject')}>Recusar</Button>
       <Button disabled={busy} onClick={() => run(() => decide(r.id, true), 'Pedido aprovado', !absence || conflictsOf(r).length === 0)}>Aprovar</Button>
     </>}
-    {!(r.status === 'pending' && approver) && <Button variant="secondary" onClick={onClose}>Fechar</Button>}
+    {!canDecide && <Button variant="secondary" onClick={onClose}>Fechar</Button>}
   </>
 
   const conflicts = r.status === 'pending' ? conflictsOf(r) : []
@@ -65,21 +67,22 @@ export function RequestDetailModal({ request: r, onClose }: { request: TimeOffRe
   const client = r.clientId && clients.find((c) => c.id === r.clientId)?.name
 
   return (
-    <Modal open size="lg" title={`${KIND_LABEL[r.kind]}: ${nameOf(r.userId)}`} onClose={onClose} footer={footer}
+    <Modal open size="lg" title={`${kindLabel(r)}: ${nameOf(r.userId)}`} onClose={onClose} footer={footer}
       headerExtra={<Badge variant={STATUS_STYLE[r.status].variant}>{STATUS_STYLE[r.status].label}</Badge>}>
       <div className="space-y-4">
         <div className="space-y-1.5">
           <Line label="Quando">{requestWhen(r, day)}</Line>
-          <Line label="Créditos">{r.kind === 'clt_vacation' ? 'Não mexe nos créditos' : fmtSigned(r.amount)}</Line>
+          <Line label="Créditos">{!usesCredits(r) ? 'Não mexe nos créditos' : fmtSigned(r.amount)}</Line>
           {r.kind === 'extra' && r.breakdown.length > 0 && (
             <Line label="Cálculo">{r.breakdown.map((b) => `${day(b.date)} (${DAY_LABEL[b.day]}): ${b.periods.length} × 0,5 × ${b.mult.toLocaleString('pt-BR')} = ${fmtDays(b.value)}`).join('\n')}</Line>
           )}
           {(client || project) && <Line label="Para">{[client, project].filter(Boolean).join(' · ')}</Line>}
           {r.description && <Line label={r.kind === 'adjustment' ? 'Motivo' : 'Descrição'}>{r.description}</Line>}
-          {r.status === 'pending' && balance && r.kind !== 'clt_vacation' && <Line label="Saldo hoje">{fmtDays(balance.available)}{balance.planned !== 0 && ` (${fmtSigned(balance.planned)} previsto)`}</Line>}
-          <Line label="Pedido por">{nameOf(r.createdBy)} em {day(r.createdAt.slice(0, 10))}</Line>
+          {r.status === 'pending' && balance && usesCredits(r) && <Line label="Saldo hoje">{fmtDays(balance.available)}{balance.planned !== 0 && ` (${fmtSigned(balance.planned)} previsto)`}</Line>}
+          {fromPloomes ? <Line label="Origem">Ploomes. Para mudar ou cancelar, altere o card por lá e atualize o Open.</Line>
+            : <Line label="Pedido por">{nameOf(r.createdBy)} em {day(r.createdAt.slice(0, 10))}</Line>}
           {r.decidedAt && <Line label={r.status === 'rejected' ? 'Recusado por' : 'Aprovado por'}>{nameOf(r.decidedBy)} em {day(r.decidedAt.slice(0, 10))}{r.decisionNote ? `\n${r.decisionNote}` : ''}</Line>}
-          {r.cancelledAt && <Line label="Cancelado por">{nameOf(r.cancelledBy)} em {day(r.cancelledAt.slice(0, 10))}{r.cancelNote ? `\n${r.cancelNote}` : ''}</Line>}
+          {r.cancelledAt && <Line label={fromPloomes ? 'Cancelado' : 'Cancelado por'}>{fromPloomes ? '' : `${nameOf(r.cancelledBy)} em `}{day(r.cancelledAt.slice(0, 10))}{r.cancelNote ? `\n${r.cancelNote}` : ''}</Line>}
         </div>
 
         {step === 'reject' && <Field label="Motivo da recusa" required hint="A pessoa recebe este texto."><Textarea autoFocus value={note} onChange={(e) => setNote(e.target.value)} /></Field>}

@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/Input'
 import { SearchInput } from '@/components/ui/SearchInput'
 import { EmptyState } from '@/components/ui/EmptyState'
 import type { TimeOffRequest } from '@/types/timeOff'
-import { fmtDays, fmtSigned, isAbsenceKind, KIND_LABEL, requestWhen } from '@/utils/timeOff'
+import { fmtDays, fmtSigned, isAbsenceKind, kindLabel, requestWhen, usesCredits } from '@/utils/timeOff'
 import { localTodayISO } from '@/utils/closeOut'
 import { parseDays } from '@/utils/timeOffBulk'
 import { amountColor, Card } from './PersonPanel'
@@ -19,12 +19,13 @@ interface Props { people: { id: string; name: string }[]; onOpen: (requestId: st
 
 export function TeamPanel({ people, onOpen, onPerson }: Props) {
   const { directory, me, day, nameOf, canApprove, conflictsOf, undecidedOf } = useTimeOffContext()
-  const { requests, balances, decide, submit } = useTimeOffStore()
+  const { requests, balances, clt, decide, submit } = useTimeOffStore()
   const [credit, setCredit] = useState<Record<string, { days: string; reason: string }>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const today = localTodayISO()
-  const pending = requests.filter((r) => r.status === 'pending').sort((a, b) => a.startDate.localeCompare(b.startDate))
+  // o que está em análise no Ploomes se decide por lá
+  const pending = requests.filter((r) => r.status === 'pending' && r.source === 'open').sort((a, b) => a.startDate.localeCompare(b.startDate))
   const queue = pending.filter((r) => canApprove(r.userId))
   const waitingOthers = pending.filter((r) => !canApprove(r.userId) && r.userId !== me)
   const undecided = requests.filter((r) => r.status === 'approved' && isAbsenceKind(r.kind) && r.endDate >= today)
@@ -57,11 +58,11 @@ export function TeamPanel({ people, onOpen, onPerson }: Props) {
     return (
       <div key={r.id} className="flex items-center gap-3 py-2.5 flex-wrap" data-testid="queue-row">
         <button onClick={() => onOpen(r.id)} className="flex-1 min-w-[220px] text-left">
-          <span className="block text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{nameOf(r.userId)} <span className="font-normal" style={{ color: 'var(--text-secondary)' }}>· {KIND_LABEL[r.kind]}</span></span>
+          <span className="block text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{nameOf(r.userId)} <span className="font-normal" style={{ color: 'var(--text-secondary)' }}>· {kindLabel(r)}</span></span>
           <span className="block text-[12px]" style={{ color: 'var(--text-tertiary)' }}>{requestWhen(r, day)}{r.description ? ` · ${r.description}` : ''}</span>
         </button>
         {n > 0 && <Badge size="sm" variant="yellow">{n} {n === 1 ? 'tarefa' : 'tarefas'} nas datas</Badge>}
-        {r.kind !== 'clt_vacation' && <span className="text-[13px] font-medium" style={{ color: amountColor(r.amount) }}>{fmtSigned(r.amount)}</span>}
+        {usesCredits(r) && <span className="text-[13px] font-medium" style={{ color: amountColor(r.amount) }}>{fmtSigned(r.amount)}</span>}
         {actions ? <>
           <Button size="sm" variant="secondary" onClick={() => onOpen(r.id)}>Ver</Button>
           <Button size="sm" disabled={!!busy} onClick={() => approve(r)}>{busy === r.id ? 'Aprovando...' : 'Aprovar'}</Button>
@@ -92,7 +93,7 @@ export function TeamPanel({ people, onOpen, onPerson }: Props) {
       <Card title="Pessoas" extra={people.length > 8 ? <div className="w-64"><SearchInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar pessoa..." /></div> : undefined}>
         {people.length === 0 ? <EmptyState title="Ninguém na sua equipe ainda." description="Um administrador define o líder de cada pessoa em Configurações, aba Usuários." /> : (
           <div className="overflow-x-auto"><table className="w-full text-[13px]">
-            <thead><tr style={{ color: 'var(--text-tertiary)' }}>{['Pessoa', 'Líder', 'Disponível', 'Previsto', 'Em análise', 'Créditos', 'Próxima ausência'].map((h, i) => <th key={h} className={`font-medium py-1.5 pr-4 ${i >= 2 && i <= 4 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+            <thead><tr style={{ color: 'var(--text-tertiary)' }}>{['Pessoa', 'Líder', 'Disponível', 'Previsto', 'Em análise', 'Férias CLT', 'Créditos', 'Próxima ausência'].map((h, i) => <th key={h} className={`font-medium py-1.5 pr-4 ${i >= 2 && i <= 5 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
             <tbody className="divide-y" style={{ borderColor: 'var(--border-default)' }}>
               {shown.map((p) => {
                 const b = balances[p.id] ?? { available: 0, planned: 0, pending: 0 }
@@ -107,6 +108,7 @@ export function TeamPanel({ people, onOpen, onPerson }: Props) {
                     <td className="py-2 pr-4 text-right font-medium" style={{ color: b.available < 0 ? 'var(--color-danger-text)' : 'var(--text-primary)' }}>{fmtDays(b.available)}</td>
                     <td className="py-2 pr-4 text-right" style={{ color: 'var(--text-secondary)' }}>{b.planned ? fmtSigned(b.planned) : '—'}</td>
                     <td className="py-2 pr-4 text-right" style={{ color: 'var(--text-secondary)' }}>{b.pending ? fmtSigned(b.pending) : '—'}</td>
+                    <td className="py-2 pr-4 text-right whitespace-nowrap" title={clt[p.id]?.expiresOn ? `Vencem em ${day(clt[p.id].expiresOn!)}` : undefined} style={{ color: clt[p.id]?.balance < 0 ? 'var(--color-danger-text)' : 'var(--text-secondary)' }}>{clt[p.id] ? fmtDays(clt[p.id].balance) : '—'}</td>
                     <td className="py-1.5 pr-4" onClick={(e) => e.stopPropagation()} style={{ width: 120 }}>
                       {canApprove(p.id) ? <Input inputMode="decimal" className="!py-1.5 !px-3" value={c?.days ?? ''} onChange={(e) => setCreditOf(p.id, { days: e.target.value })} onKeyDown={onKey} placeholder="+ dias" aria-label={`Créditos para ${p.name}`} />
                         : <span title="Só o líder direto ou um administrador lança" style={{ color: 'var(--text-tertiary)' }}>—</span>}
@@ -114,7 +116,7 @@ export function TeamPanel({ people, onOpen, onPerson }: Props) {
                     <td className="py-2" style={{ color: 'var(--text-secondary)' }}>{next ? requestWhen(next, day) : '—'}</td>
                   </tr>
                   {typed && (
-                    <tr data-testid="credit-row"><td colSpan={7} className="pb-3">
+                    <tr data-testid="credit-row"><td colSpan={8} className="pb-3">
                       <div className="flex items-center gap-2 justify-end">
                         <span className="text-[12.5px] whitespace-nowrap" style={{ color: n ? amountColor(n) : 'var(--color-danger-text)' }}>{n ? `${fmtSigned(n)} para ${p.name}` : 'Digite os dias, como 1 ou 0,5'}</span>
                         <div className="w-72"><Input className="!py-1.5" value={c.reason} maxLength={2000} onChange={(e) => setCreditOf(p.id, { reason: e.target.value })} onKeyDown={onKey} placeholder="Justificativa (opcional), ex: prêmio" aria-label="Justificativa" /></div>

@@ -4,7 +4,7 @@ import { ptBR } from 'date-fns/locale'
 import { useAppStore } from '@/store/useAppStore'
 import { useTimeOffStore } from '@/stores/useTimeOffStore'
 import { Button } from '@/components/ui/Button'
-import { isAbsenceKind, KIND_LABEL, periodsText } from '@/utils/timeOff'
+import { isAbsenceKind, kindLabel, periodsText } from '@/utils/timeOff'
 import { localTodayISO } from '@/utils/closeOut'
 import { Card } from './PersonPanel'
 
@@ -51,7 +51,7 @@ export function TeamCalendar({ people, onOpen }: { people: { id: string; name: s
                     const bg = d.off ? 'var(--badge-gray-bg)' : 'var(--surface-subtle)'
                     if (!r) return <td key={d.iso} style={{ height: 24, background: bg, borderRadius: 4 }} title={d.holiday} />
                     const color = r.kind === 'extra' ? COLOR.extra : r.kind === 'clt_vacation' ? COLOR.clt : COLOR.absence
-                    const label = hits.map((x) => `${KIND_LABEL[x.kind]}${x.kind === 'day_off' || x.kind === 'extra' ? `, ${periodsText(x.periods)}` : ''}${x.status === 'pending' ? ' (em análise)' : ''}`).join('; ')
+                    const label = hits.map((x) => `${kindLabel(x)}${x.kind === 'day_off' || x.kind === 'extra' ? `, ${periodsText(x.periods)}` : ''}${x.status === 'pending' ? ' (em análise)' : ''}`).join('; ')
                     const half = r.kind === 'day_off' && new Set(hits.filter((x) => x.kind === 'day_off').flatMap((x) => x.periods)).size === 1
                     return (
                       <td key={d.iso} style={{ padding: 0, height: 24, background: bg, borderRadius: 4, overflow: 'hidden' }}>
@@ -67,7 +67,7 @@ export function TeamCalendar({ people, onOpen }: { people: { id: string; name: s
         </table>
       </div>
       <div className="flex gap-4 flex-wrap mt-3 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-        {([['Folga ou férias com créditos', COLOR.absence], ['Férias CLT', COLOR.clt], ['Trabalho extra', COLOR.extra]] as const).map(([l, c]) => <span key={l} className="flex items-center gap-1.5"><span style={{ width: 10, height: 10, borderRadius: 3, background: c }} />{l}</span>)}
+        {([['Folga, DayOff ou férias com créditos', COLOR.absence], ['Férias CLT', COLOR.clt], ['Trabalho extra', COLOR.extra]] as const).map(([l, c]) => <span key={l} className="flex items-center gap-1.5"><span style={{ width: 10, height: 10, borderRadius: 3, background: c }} />{l}</span>)}
         <span>Mais claro: em análise</span>
       </div>
     </Card>
