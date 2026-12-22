@@ -45,9 +45,10 @@ interface Props {
   initialKind?: TimeOffKind
   onClose: () => void
   onCreated: (id: string) => void
+  onSimulate?: (userId: string) => void
 }
 
-export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', onClose, onCreated }: Props) {
+export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', onClose, onCreated, onSimulate }: Props) {
   const { directory, me, day, nameOf, canApprove, conflictsOf } = useTimeOffContext()
   const { actsOn } = useTeamView()
   const { preview, submit, rules, loadRules } = useTimeOffStore()
@@ -152,7 +153,7 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
           <p className="text-[12px] pt-1" style={{ color: 'var(--text-tertiary)' }}>{HELP[kind]}</p>
           {(kind === 'day_off' || kind === 'credit_vacation') && (
             <p className="mt-2 rounded-[var(--radius-lg)] px-3 py-2 text-[12.5px]" style={{ background: 'var(--badge-amber-bg)', color: 'var(--text-secondary)' }}>
-              <strong style={{ color: 'var(--text-primary)' }}>Férias CLT</strong> não são pedidas aqui: siga o processo do DP, no Ploomes. Depois elas aparecem no Open.
+              <strong style={{ color: 'var(--text-primary)' }}>Férias CLT</strong> não são pedidas aqui: siga o processo do DP, no Ploomes. Depois elas aparecem no Open.{onSimulate && userId && <> <button type="button" className="underline font-medium" style={{ color: 'var(--text-primary)' }} onClick={() => onSimulate(userId)}>Simular férias CLT</button></>}
             </p>
           )}
         </Field>

@@ -11,6 +11,7 @@ import { Card, PersonPanel } from '@/components/timeoff/PersonPanel'
 import { TeamPanel } from '@/components/timeoff/TeamPanel'
 import { NewRequestModal } from '@/components/timeoff/NewRequestModal'
 import { BulkCreditsModal } from '@/components/timeoff/BulkCreditsModal'
+import { CltSimulator } from '@/components/timeoff/CltSimulator'
 import { RequestDetailModal } from '@/components/timeoff/RequestDetailModal'
 import { PloomesSyncButton } from '@/components/timeoff/PloomesSyncButton'
 import { useTimeOffContext } from '@/components/timeoff/useTimeOffContext'
@@ -30,6 +31,7 @@ export default function TimeOffPage() {
   const [creating, setCreating] = useState<{ userId?: string; kind?: TimeOffKind } | null>(null)
 
   const { holidays, holidayNames } = useAppStore((s) => s.settings)
+  const [simulating, setSimulating] = useState<string | null>(null)
   const [bulk, setBulk] = useState(false)
 
   const requestId = params.get('request')
@@ -76,6 +78,7 @@ export default function TimeOffPage() {
       <div className="flex items-center gap-2 mb-6 flex-wrap">
         <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{t('nav.timeOff')}</h1>
         <div className="flex-1" />
+        {(tab === 'me' || person) && <Button size="sm" variant="secondary" onClick={() => setSimulating(person?.id ?? me)}>Simular férias CLT</Button>}
         {tab === 'me' ? <>
           <Button size="sm" variant="secondary" onClick={() => setCreating({ userId: me, kind: 'extra' })}>Registrar trabalho extra</Button>
           <Button size="sm" onClick={() => setCreating({ userId: me, kind: 'day_off' })}>Pedir folga ou férias</Button>
@@ -127,12 +130,13 @@ export default function TimeOffPage() {
         <PersonPanel userId={person.id} onOpen={open} />
       </>}
 
-      {creating && <NewRequestModal userId={creating.userId} initialKind={creating.kind} onClose={() => setCreating(null)} onCreated={(id) => {
+      {creating && <NewRequestModal userId={creating.userId} initialKind={creating.kind} onClose={() => setCreating(null)} onSimulate={(id) => { setCreating(null); setSimulating(id) }} onCreated={(id) => {
         setCreating(null)
         // Lançado já aprovado: abre o pedido para resolver as tarefas na hora
         const r = useTimeOffStore.getState().requests.find((x) => x.id === id)
         if (r?.status === 'approved' && r.kind !== 'adjustment' && r.kind !== 'extra') open(id)
       }} />}
+      {simulating && <CltSimulator userId={simulating} onClose={() => setSimulating(null)} />}
       {bulk && <BulkCreditsModal onClose={() => setBulk(false)} />}
       {request && <RequestDetailModal key={request.id} request={request} onClose={() => go({ request: null }, true)} />}
     </div>
