@@ -36,7 +36,7 @@ export function buildOrg(directory: DbProfile[]): { roots: OrgNode[]; loose: DbP
   }
   const build = (person: DbProfile): OrgNode => {
     const children = (reports.get(person.id) ?? [])
-      .sort((a, b) => personName(a).localeCompare(personName(b)))
+      .sort(byTitle)
       .map(build)
     return { person, children, total: children.reduce((n, c) => n + 1 + c.total, 0) }
   }

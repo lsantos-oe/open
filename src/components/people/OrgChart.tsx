@@ -1,6 +1,5 @@
-import { useMemo, useState } from 'react'
+import { ReactNode, useLayoutEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/useAppStore'
-import { Badge } from '@/components/ui/Badge'
 import { AvatarStack } from '@/components/ui/AvatarStack'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { UsersGroupIcon } from '@/components/ui/icons'
@@ -8,16 +7,29 @@ import { USER_FUNCTIONS, labelOf } from '@/utils/playbook'
 import { OrgNode, buildOrg, personName, squadsOf } from '@/utils/orgTree'
 import type { DbProfile } from '@/types/database'
 
-const CARD_WIDTH = 196
+const MIN_COLUMN = 176
+const MAX_COLUMN = 248
+const GAP = 16
+const RAIL = 14
 const LINE = 'var(--border-strong)'
 
-/** Organograma da área pelas lideranças. Quem lidera outras pessoas vira um ramo; os demais liderados ficam agrupados
- *  num quadro, para a largura caber na tela. `onSelect` (administradores) abre a edição da pessoa. */
+/** Organograma da área pelas lideranças. Os liderados diretos do topo ficam lado a lado, um por coluna, e o time de cada um
+ *  desce em lista embaixo. Se as colunas não cabem na largura, quem não lidera ninguém se junta numa coluna só; se ainda não
+ *  couber, tudo vira lista. Assim nunca há rolagem lateral. `onSelect` (administradores) abre a edição da pessoa. */
 export function OrgChart({ onSelect }: { onSelect?: (id: string) => void }) {
   const { teamDirectory, squads, squadMembers } = useAppStore()
   const { roots, loose } = useMemo(() => buildOrg(teamDirectory), [teamDirectory])
   const [squadId, setSquadId] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const [width, setWidth] = useState(0)
+  const [box, setBox] = useState<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    if (!box) return
+    setWidth(box.clientWidth)
+    const observer = new ResizeObserver(() => setWidth(box.clientWidth))
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [box])
 
   function toggle(id: string) {
     setCollapsed((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next })
@@ -32,19 +44,16 @@ export function OrgChart({ onSelect }: { onSelect?: (id: string) => void }) {
         <AvatarStack people={[{ name: personName(p), avatarUrl: p.avatar_url ?? undefined }]} size={32} />
         <span className="min-w-0 flex-1">
           <span className="block text-[13px] font-medium truncate" style={{ color: 'var(--text-primary)' }} title={personName(p)}>{personName(p)}</span>
-          <span className="block text-[11.5px] leading-snug" style={{ color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>{subtitle || 'Cargo não informado'}</span>
-          {mine.length > 0 && (
-            <span className="flex flex-wrap gap-1 mt-1.5">
-              {mine.map((q) => <Badge key={q.id} size="sm" title={q.name}>{q.name}</Badge>)}
-            </span>
-          )}
+          <span className="block text-[11.5px] leading-snug" style={{ color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>
+            {[subtitle || 'Cargo não informado', ...mine.map((q) => q.name.replace(/ /g, '\u00a0'))].join('\u00a0· ')}
+          </span>
         </span>
       </>
     )
-    const cls = 'flex items-start gap-2 p-2.5 text-left w-full rounded-[var(--radius-lg)]'
+    const cls = 'flex items-center gap-2.5 p-2.5 text-left w-full rounded-[var(--radius-lg)]'
     return (
-      <div key={p.id} className="shrink-0 transition-opacity" style={{ width: CARD_WIDTH, opacity: dimmed ? 0.3 : 1 }}>
-        <div className="border rounded-[var(--radius-lg)] h-full" style={{ borderColor: 'var(--border-default)', background: 'var(--surface-card)' }}>
+      <div key={p.id} className="w-full min-w-0 transition-opacity" style={{ opacity: dimmed ? 0.3 : 1 }}>
+        <div className="border rounded-[var(--radius-lg)] overflow-hidden" style={{ borderColor: 'var(--border-default)', background: 'var(--surface-card)' }}>
           {onSelect
             ? <button type="button" className={`${cls} hover:bg-[var(--surface-subtle)] transition-colors`} onClick={() => onSelect(p.id)} title="Editar pessoa">{body}</button>
             : <div className={cls}>{body}</div>}
@@ -64,35 +73,50 @@ export function OrgChart({ onSelect }: { onSelect?: (id: string) => void }) {
     )
   }
 
-  function tree(node: OrgNode) {
-    const leaves = node.children.filter((c) => c.children.length === 0)
-    const branches = node.children.filter((c) => c.children.length > 0)
-    const columns = branches.length === 0 ? Math.min(leaves.length, 4) : leaves.length > 4 ? 2 : 1
-    const groups = [
-      ...branches.map((b) => ({ key: b.person.id, el: tree(b) })),
-      ...(leaves.length > 0 ? [{
-        key: 'leaves',
-        el: leaves.length === 1 ? card(leaves[0].person) : (
-          <div className="grid gap-2 p-2 rounded-[var(--radius-xl)]" style={{ gridTemplateColumns: `repeat(${columns}, ${CARD_WIDTH}px)`, background: 'var(--surface-subtle)' }}>
-            {leaves.map((l) => card(l.person))}
-          </div>
-        ),
-      }] : []),
-    ]
+  /** Lista vertical ligada por um trilho à esquerda, com os subtimes recuados. */
+  function list(nodes: OrgNode[]): ReactNode {
+    return (
+      <ul style={{ paddingLeft: RAIL * 2 }}>
+        {nodes.map((n, i) => (
+          <li key={n.person.id} className="relative pt-2">
+            <span className="absolute top-0" style={{ left: -RAIL, width: RAIL, height: 34, borderLeft: `1px solid ${LINE}`, borderBottom: `1px solid ${LINE}`, borderBottomLeftRadius: 6 }} />
+            {i < nodes.length - 1 && <span className="absolute top-0 bottom-0" style={{ left: -RAIL, width: 1, background: LINE }} />}
+            {branch(n)}
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
+  function branch(n: OrgNode): ReactNode {
+    return <>{card(n.person, n)}{n.children.length > 0 && !collapsed.has(n.person.id) && list(n.children)}</>
+  }
+
+  function tree(root: OrgNode) {
+    const fits = (columns: number) => columns * MIN_COLUMN + (columns - 1) * GAP <= width
+    const leaves = root.children.filter((c) => c.children.length === 0)
+    const branches = root.children.filter((c) => c.children.length > 0)
+    const columns: OrgNode[][] | null = fits(root.children.length)
+      ? root.children.map((c) => [c])
+      : branches.length > 0 && leaves.length > 1 && fits(branches.length + 1) ? [...branches.map((b) => [b]), leaves] : null
+    if (!columns) return <div style={{ maxWidth: 440 }}>{branch(root)}</div>
+    const last = columns.length - 1
+    // Coluna com várias pessoas: a linha desce pelo trilho da lista, e não pelo meio, para ninguém parecer líder dos demais.
+    const anchor = (i: number) => (columns[i].length > 1 ? `${RAIL}px` : '50%')
     return (
       <div className="flex flex-col items-center">
-        {card(node.person, node)}
-        {!collapsed.has(node.person.id) && (
+        <div className="w-full" style={{ maxWidth: MAX_COLUMN }}>{card(root.person, root)}</div>
+        {!collapsed.has(root.person.id) && (
           <>
             <div style={{ width: 1, height: 18, background: LINE }} />
-            <div className="flex items-start">
-              {groups.map((g, i) => (
-                <div key={g.key} className="relative flex flex-col items-center px-2">
-                  {groups.length > 1 && (
-                    <div className="absolute top-0" style={{ height: 1, background: LINE, left: i === 0 ? '50%' : 0, right: i === groups.length - 1 ? '50%' : 0 }} />
+            <div className="grid w-full justify-center" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, ${MAX_COLUMN + GAP}px))` }}>
+              {columns.map((nodes, i) => (
+                <div key={nodes[0].person.id} className="relative min-w-0" style={{ paddingTop: 18, paddingInline: GAP / 2 }}>
+                  {last > 0 && (
+                    <span className="absolute top-0" style={{ height: 1, background: LINE, left: i === 0 ? anchor(i) : 0, right: i === last ? `calc(100% - ${anchor(i)})` : 0 }} />
                   )}
-                  {groups.length > 1 && <div style={{ width: 1, height: 18, background: LINE }} />}
-                  {g.el}
+                  <span className="absolute top-0" style={{ width: 1, height: 18, background: LINE, left: anchor(i) }} />
+                  {nodes.length > 1 ? <div style={{ marginLeft: -GAP / 2 }}>{list(nodes)}</div> : branch(nodes[0])}
                 </div>
               ))}
             </div>
@@ -129,9 +153,8 @@ export function OrgChart({ onSelect }: { onSelect?: (id: string) => void }) {
       )}
 
       {roots.length > 0 ? (
-        <div className="oe-card overflow-x-auto mb-4">
-          {/* w-max + mx-auto: centraliza quando cabe e rola a partir da esquerda quando não cabe */}
-          <div className="w-max mx-auto p-6 flex items-start gap-10">{roots.map((r) => <div key={r.person.id}>{tree(r)}</div>)}</div>
+        <div className="oe-card p-4 sm:p-6 mb-4">
+          <div ref={setBox} className="space-y-10">{width > 0 && roots.map((r) => <div key={r.person.id}>{tree(r)}</div>)}</div>
         </div>
       ) : (
         <p className="oe-card p-6 mb-4 text-sm" style={{ color: 'var(--text-tertiary)' }}>
@@ -145,7 +168,7 @@ export function OrgChart({ onSelect }: { onSelect?: (id: string) => void }) {
           <p className="text-xs mb-4" style={{ color: 'var(--text-tertiary)' }}>
             Ainda fora do organograma.{onSelect ? ' Clique na pessoa para definir o líder.' : ''}
           </p>
-          <div className="flex flex-wrap gap-2">{loose.map((p) => card(p))}</div>
+          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${MIN_COLUMN}px, 1fr))` }}>{loose.map((p) => card(p))}</div>
         </section>
       )}
     </div>
