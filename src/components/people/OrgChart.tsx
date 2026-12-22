@@ -22,7 +22,7 @@ const tint = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}
  *  Operação: quem está no mesmo nível fica na mesma linha, seja qual for o líder direto, e a operação se divide por squad.
  *  Quando o líder direto não é quem está logo acima, o cartão diz quem é.
  *  Lideranças: a cadeia de quem lidera quem. A altura segue o nível, então um analista que responde à diretoria fica na linha
- *  dos analistas, e não na da coordenação.
+ *  dos analistas, e não na da coordenação. Squads não aparecem nela.
  *  As duas se ajustam à largura, sem rolagem lateral. `onSelect` (administradores) abre a edição da pessoa. */
 export function OrgChart({ onSelect }: { onSelect?: (id: string) => void }) {
   const { teamDirectory, squads, squadMembers } = useAppStore()
@@ -45,9 +45,9 @@ export function OrgChart({ onSelect }: { onSelect?: (id: string) => void }) {
 
   function card(p: DbProfile, { above, column, chain }: { above?: OrgBand; column?: Squad; chain?: boolean } = {}) {
     const mine = squadsOf(p.id, squads, squadMembers)
-    const dimmed = squadId !== null && !mine.some((q) => q.id === squadId)
+    const dimmed = !chain && squadId !== null && !mine.some((q) => q.id === squadId)
     const title = p.job_title || (p.functions ?? []).map((f) => labelOf(USER_FUNCTIONS, f)).join(', ')
-    const shown = mine.filter((q) => q.id !== column?.id).map((q) => q.name.replace(/ /g, '\u00a0'))
+    const shown = (chain ? [] : mine).filter((q) => q.id !== column?.id).map((q) => q.name.replace(/ /g, '\u00a0'))
     const leader = leaders.get(p.id)
     const showLeader = above && leader && !above.people.some((a) => a.id === leader.id)
     const direct = chain ? reportsOf(p).length : 0
@@ -201,29 +201,9 @@ export function OrgChart({ onSelect }: { onSelect?: (id: string) => void }) {
 
   return (
     <div>
-      {squads.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 mb-3">
-          <span className="text-xs mr-1" style={{ color: 'var(--text-tertiary)' }}>Destacar squad</span>
-          {[{ id: null, name: 'Todos' }, ...squads].map((q) => (
-            <button
-              key={q.id ?? 'all'}
-              type="button"
-              aria-pressed={squadId === q.id}
-              onClick={() => setSquadId(q.id)}
-              className="px-3 py-1 text-xs font-medium rounded-full max-w-full truncate"
-              style={squadId === q.id
-                ? { background: 'var(--text-primary)', color: 'var(--surface-page)' }
-                : { background: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
-            >
-              {q.name}
-            </button>
-          ))}
-        </div>
-      )}
-
       {bands.length > 0 ? (
         <div className="oe-card p-4 sm:p-6 mb-4">
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-4">
             <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
             {bands.map(({ level }) => (
               <li key={level.id} className="flex items-center gap-1.5" title={level.hint}>
@@ -234,6 +214,25 @@ export function OrgChart({ onSelect }: { onSelect?: (id: string) => void }) {
           </ul>
           <ViewToggle value={view} onChange={setView} options={[{ value: 'operation', label: 'Operação' }, { value: 'leadership', label: 'Lideranças' }]} />
           </div>
+          {view === 'operation' && squads.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 mb-6">
+              <span className="text-xs mr-1" style={{ color: 'var(--text-tertiary)' }}>Destacar squad</span>
+              {[{ id: null, name: 'Todos' }, ...squads].map((q) => (
+                <button
+                  key={q.id ?? 'all'}
+                  type="button"
+                  aria-pressed={squadId === q.id}
+                  onClick={() => setSquadId(q.id)}
+                  className="px-3 py-1 text-xs font-medium rounded-full max-w-full truncate"
+                  style={squadId === q.id
+                    ? { background: 'var(--text-primary)', color: 'var(--surface-page)' }
+                    : { background: 'var(--surface-subtle)', color: 'var(--text-secondary)' }}
+                >
+                  {q.name}
+                </button>
+              ))}
+            </div>
+          )}
           <div ref={setBox} className="flex flex-col items-center">
             {width > 0 && view === 'leadership' && (
               <div className="w-full space-y-10">{everyone.filter((p) => !leaders.has(p.id)).map((p) => <div key={p.id}>{leadership(p)}</div>)}</div>
@@ -262,7 +261,7 @@ export function OrgChart({ onSelect }: { onSelect?: (id: string) => void }) {
           <p className="text-xs mb-4" style={{ color: 'var(--text-tertiary)' }}>
             Ainda fora do organograma.{onSelect ? ' Clique na pessoa para definir o líder.' : ''}
           </p>
-          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${MIN_COLUMN}px), 1fr))` }}>{loose.map((p) => card(p))}</div>
+          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${MIN_COLUMN}px), 1fr))` }}>{loose.map((p) => card(p, { chain: view === 'leadership' }))}</div>
         </section>
       )}
     </div>
