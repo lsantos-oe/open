@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/Input'
 import { SearchInput } from '@/components/ui/SearchInput'
 import { EmptyState } from '@/components/ui/EmptyState'
 import type { TimeOffRequest } from '@/types/timeOff'
-import { fmtDays, fmtSigned, isAbsenceKind, kindLabel, requestWhen, usesCredits } from '@/utils/timeOff'
+import { fmtDays, fmtSigned, isAbsenceKind, isPendingEdit, kindLabel, requestWhen, usesCredits } from '@/utils/timeOff'
 import { localTodayISO } from '@/utils/closeOut'
 import { parseDays } from '@/utils/timeOffBulk'
 import { amountColor, Card } from './PersonPanel'
@@ -36,6 +36,11 @@ export function TeamPanel({ people, onOpen, onPerson }: Props) {
     .map((r) => ({ r, n: undecidedOf(r).length })).filter((x) => x.n > 0).sort((a, b) => a.r.startDate.localeCompare(b.r.startDate))
   const shown = people.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()))
 
+  /** "Muda de 28/12 a 15/01 (-15 dias) para " */
+  const replacedText = (r: TimeOffRequest) => {
+    const old = requests.find((x) => x.id === r.replaces)
+    return old ? `Muda de ${requestWhen(old, day)} (${fmtSigned(old.amount)}) para ` : ''
+  }
   const setCreditOf = (id: string, patch: Partial<{ days: string; reason: string }>) =>
     setCredit((s) => ({ ...s, [id]: { ...(s[id] ?? { days: '', reason: '' }), ...patch } }))
 
@@ -63,7 +68,7 @@ export function TeamPanel({ people, onOpen, onPerson }: Props) {
       <div key={r.id} className="flex items-center gap-3 py-2.5 flex-wrap" data-testid="queue-row">
         <button onClick={() => onOpen(r.id)} className="grow basis-[220px] min-w-0 text-left [overflow-wrap:anywhere]">
           <span className="block text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{nameOf(r.userId)} <span className="font-normal" style={{ color: 'var(--text-secondary)' }}>· {kindLabel(r)}</span></span>
-          <span className="block text-[12px]" style={{ color: 'var(--text-tertiary)' }}>{requestWhen(r, day)}{r.description ? ` · ${r.description}` : ''}</span>
+          <span className="block text-[12px]" style={{ color: 'var(--text-tertiary)' }}>{isPendingEdit(r) ? replacedText(r) : ''}{requestWhen(r, day)}{r.description ? ` · ${r.description}` : ''}</span>
         </button>
         {n > 0 && <Badge size="sm" variant="yellow">{n} {n === 1 ? 'tarefa' : 'tarefas'} nas datas</Badge>}
         {usesCredits(r) && <span className="text-[13px] font-medium" style={{ color: amountColor(r.amount) }}>{fmtSigned(r.amount)}</span>}
@@ -101,7 +106,7 @@ export function TeamPanel({ people, onOpen, onPerson }: Props) {
             <tbody className="divide-y" style={{ borderColor: 'var(--border-default)' }}>
               {shown.map((p) => {
                 const b = balances[p.id] ?? { available: 0, planned: 0, pending: 0 }
-                const next = requests.filter((r) => r.userId === p.id && (r.status === 'approved' || r.status === 'pending') && isAbsenceKind(r.kind) && r.endDate >= today).sort((x, y) => x.startDate.localeCompare(y.startDate))
+                const next = requests.filter((r) => r.userId === p.id && (r.status === 'approved' || r.status === 'pending') && isAbsenceKind(r.kind) && r.endDate >= today && !isPendingEdit(r)).sort((x, y) => x.startDate.localeCompare(y.startDate))
                 const leader = directory.find((d) => d.id === p.id)?.leader_id
                 const c = credit[p.id]; const typed = !!c?.days.trim(); const n = parseDays(c?.days ?? '')
                 const onKey = (e: { key: string }) => { if (e.key === 'Enter') void addCredit(p.id) }

@@ -136,9 +136,9 @@ export default function TimeOffPage() {
         const r = useTimeOffStore.getState().requests.find((x) => x.id === id)
         if (r?.status === 'approved' && r.kind !== 'adjustment' && r.kind !== 'extra') open(id)
       }} />}
-      {simulating && <CltSimulator userId={simulating} onClose={() => setSimulating(null)} />}
+      {simulating && <CltSimulator userId={simulating} onClose={() => setSimulating(null)} onOpen={(id) => { setSimulating(null); open(id) }} />}
       {bulk && <BulkCreditsModal onClose={() => setBulk(false)} />}
-      {request && <RequestDetailModal key={request.id} request={request} onClose={() => go({ request: null }, true)} />}
+      {request && <RequestDetailModal key={request.id} request={request} onOpen={open} onClose={() => go({ request: null }, true)} />}
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { ReactNode, useMemo } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { useTimeOffStore } from '@/stores/useTimeOffStore'
 import type { TimeOffRequest } from '@/types/timeOff'
-import { absenceSource, fmtDays, fmtSigned, isAbsenceKind, kindLabel, requestWhen, STATUS_STYLE, usesCredits } from '@/utils/timeOff'
+import { absenceSource, fmtDays, fmtSigned, isAbsenceKind, isPendingEdit, kindLabel, requestWhen, STATUS_STYLE, usesCredits } from '@/utils/timeOff'
 import { format, parseISO } from 'date-fns'
 import { localTodayISO } from '@/utils/closeOut'
 import { useTimeOffContext } from './useTimeOffContext'
@@ -31,7 +31,7 @@ function RequestRow({ r, onOpen }: { r: TimeOffRequest; onOpen: (id: string) => 
   return (
     <button onClick={() => onOpen(r.id)} className="w-[calc(100%+16px)] text-left flex items-center gap-3 py-2 px-2 -mx-2 rounded-[var(--radius-md)] hover:bg-[var(--surface-subtle)]">
       <span className="flex-1 min-w-0">
-        <span className="block text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{kindLabel(r)} <UndecidedBadge request={r} /></span>
+        <span className="block text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{isPendingEdit(r) ? 'Alteração: ' : ''}{kindLabel(r)} <UndecidedBadge request={r} /></span>
         <span className="block text-[12px] truncate" style={{ color: 'var(--text-tertiary)' }}>{requestWhen(r, day)}{r.source === 'ploomes' ? ' · do Ploomes' : ''}{r.description ? ` · ${r.description}` : ''}</span>
       </span>
       {isAbsenceKind(r.kind) ? <span className="text-[12.5px] shrink-0 max-w-[45%] text-right" style={{ color: 'var(--text-secondary)' }}>{absenceSource(r)}</span>
@@ -99,7 +99,7 @@ export function PersonPanel({ userId, onOpen }: { userId: string; onOpen: (id: s
       {closed.length > 0 && (
         <Card title="Encerrados">
           {closed.map((r) => (
-            <div key={r.id} className="flex items-center gap-4"><div className="flex-1 min-w-0"><RequestRow r={r} onOpen={onOpen} /></div><Badge size="sm" variant={STATUS_STYLE[r.status].variant}>{r.status === 'approved' ? 'Concluído' : STATUS_STYLE[r.status].label}</Badge></div>
+            <div key={r.id} className="flex items-center gap-4"><div className="flex-1 min-w-0"><RequestRow r={r} onOpen={onOpen} /></div><Badge size="sm" variant={STATUS_STYLE[r.status].variant}>{r.status === 'approved' ? 'Concluído' : r.status === 'cancelled' && requests.some((x) => x.replaces === r.id && x.status !== 'pending' && x.status !== 'rejected' && x.decidedAt) ? 'Alterado' : STATUS_STYLE[r.status].label}</Badge></div>
           ))}
         </Card>
       )}

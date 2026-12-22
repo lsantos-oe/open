@@ -31,6 +31,8 @@ interface TimeOffStore {
   preview: (input: TimeOffInput) => Promise<{ data?: TimeOffPreview; error?: string }>
   /** Devolve o id do pedido, ou null se o banco recusou (a mensagem já foi mostrada). */
   submit: (input: TimeOffInput) => Promise<string | null>
+  /** Muda um pedido. Devolve o id que passa a valer (ou a esperar aprovação), ou null se o banco recusou. */
+  edit: (id: string, input: TimeOffInput) => Promise<string | null>
   /** Um por linha, em ordem. Devolve, para cada um, null (entrou) ou a mensagem do banco. */
   submitMany: (inputs: TimeOffInput[]) => Promise<(string | null)[]>
   decide: (id: string, approve: boolean, note?: string) => Promise<boolean>
@@ -47,7 +49,7 @@ function toRequest(r: any): TimeOffRequest {
     id: r.id, userId: r.user_id, kind: r.kind, startDate: r.start_date, endDate: r.end_date,
     periods: r.periods ?? [], amount: Number(r.amount), breakdown: r.breakdown ?? [],
     clientId: r.client_id ?? undefined, projectId: r.project_id ?? undefined, description: r.description ?? undefined,
-    status: r.status, source: r.source ?? 'open', createdBy: r.created_by ?? undefined, createdAt: r.created_at,
+    status: r.status, replaces: r.replaces, source: r.source ?? 'open', createdBy: r.created_by ?? undefined, createdAt: r.created_at,
     decidedBy: r.decided_by ?? undefined, decidedAt: r.decided_at ?? undefined, decisionNote: r.decision_note ?? undefined,
     cancelledBy: r.cancelled_by ?? undefined, cancelledAt: r.cancelled_at ?? undefined, cancelNote: r.cancel_note ?? undefined,
   }
@@ -68,11 +70,12 @@ async function fetchAll(page: (from: number, to: number) => PromiseLike<{ data: 
 
 export const NO_REASON = 'Sem justificativa'
 
-const rpcSubmit = (input: TimeOffInput) => supabase.rpc('time_off_submit', {
+const submitArgs = (input: TimeOffInput) => ({
   p_user: input.userId, p_kind: input.kind, p_start: input.startDate, p_end: input.endDate, p_periods: input.periods,
   p_amount: input.amount ?? null, p_client: input.clientId || null, p_project: input.projectId || null, // o banco pede um texto no ajuste; na tela, a justificativa é opcional
   p_description: input.description?.trim() || (input.kind === 'adjustment' ? NO_REASON : null),
 })
+const rpcSubmit = (input: TimeOffInput) => supabase.rpc('time_off_submit', submitArgs(input))
 
 const isoIn = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
 
@@ -152,6 +155,14 @@ export const useTimeOffStore = create<TimeOffStore>((set, get) => ({
 
   async submit(input) {
     const { data, error } = await rpcSubmit(input)
+    if (error) { toast(error.message); return null }
+    await get().load()
+    return data as string
+  },
+
+  async edit(id, input) {
+    const { p_user: _user, ...args } = submitArgs(input)
+    const { data, error } = await supabase.rpc('time_off_edit', { p_request: id, ...args })
     if (error) { toast(error.message); return null }
     await get().load()
     return data as string

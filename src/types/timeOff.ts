@@ -25,6 +25,8 @@ export interface TimeOffRequest {
   projectId?: string
   description?: string
   status: TimeOffStatus
+  /** Pedido que este altera. undefined = a edição ainda não existe no banco (migração 20261226). */
+  replaces?: string | null
   /** 'ploomes': veio da leitura do Ploomes; só muda por lá. */
   source: 'open' | 'ploomes'
   createdBy?: string

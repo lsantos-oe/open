@@ -40,6 +40,9 @@ export function effectiveKind(r: Pick<TimeOffRequest, 'kind' | 'source' | 'start
   return r.kind === 'day_off' && r.source === 'open' && fullDay && long ? 'credit_vacation' : r.kind
 }
 
+/** Alteração em análise de um pedido aprovado (o aprovado continua valendo até ela ser decidida). */
+export const isPendingEdit = (r: Pick<TimeOffRequest, 'status' | 'replaces'>) => r.status === 'pending' && !!r.replaces
+
 const num = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
 /** "1,5 dia", "2 dias", "-0,5 dia" */
 export function fmtDays(n: number): string {

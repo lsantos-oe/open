@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { eachDayOfInterval, format, parseISO } from 'date-fns'
 import { useAppStore } from '@/store/useAppStore'
-import { useTimeOffStore } from '@/stores/useTimeOffStore'
+import { NO_REASON, useTimeOffStore } from '@/stores/useTimeOffStore'
 import { useToastStore } from '@/stores/useToastStore'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Textarea } from '@/components/ui/Input'
 import { DateField, DateRangeField } from '@/components/ui/DatePicker'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
-import type { TimeOffKind, TimeOffPeriod, TimeOffPreview } from '@/types/timeOff'
-import { DAY_LABEL, effectiveKind, fmtDays, fmtSigned, isAbsenceKind, KIND_LABEL, PERIOD_LABEL } from '@/utils/timeOff'
+import type { TimeOffKind, TimeOffPeriod, TimeOffPreview, TimeOffRequest } from '@/types/timeOff'
+import { DAY_LABEL, effectiveKind, fmtDays, fmtSigned, isAbsenceKind, KIND_LABEL, kindLabel, PERIOD_LABEL } from '@/utils/timeOff'
 import { dayKind } from '@/utils/timeOffBulk'
 import { localTodayISO } from '@/utils/closeOut'
 import { ConflictList } from './ConflictList'
@@ -47,25 +47,28 @@ interface Props {
   onClose: () => void
   onCreated: (id: string) => void
   onSimulate?: (userId: string) => void
+  /** Muda este pedido em vez de criar outro. */
+  editing?: TimeOffRequest
 }
 
-export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', onClose, onCreated, onSimulate }: Props) {
+export function NewRequestModal({ userId: givenUser, initialKind = 'day_off', onClose, onCreated, onSimulate, editing }: Props) {
+  const fixedUser = editing?.userId ?? givenUser
   const { directory, me, day, nameOf, canApprove, conflictsOf } = useTimeOffContext()
   const { actsOn } = useTeamView()
-  const { preview, submit, rules, loadRules } = useTimeOffStore()
+  const { preview, submit, edit, requests, decisions, rules, loadRules } = useTimeOffStore()
   const clients = useAppStore((s) => s.clients)
   const projects = useAppStore((s) => s.projects)
   const { holidays, holidayNames, workdays } = useAppStore((s) => s.settings)
   const [userId, setUserId] = useState(fixedUser ?? '')
-  const [kind, setKind] = useState<TimeOffKind>(initialKind)
-  const [start, setStart] = useState('')
-  const [end, setEnd] = useState('')
-  const [periods, setPeriods] = useState<TimeOffPeriod[]>(initialKind === 'extra' ? [] : ['morning', 'afternoon'])
-  const [clientId, setClientId] = useState('')
-  const [projectId, setProjectId] = useState('')
-  const [description, setDescription] = useState('')
-  const [days, setDays] = useState('')
-  const [sign, setSign] = useState<'add' | 'sub'>('add')
+  const [kind, setKind] = useState<TimeOffKind>(editing?.kind ?? initialKind)
+  const [start, setStart] = useState(editing?.startDate ?? '')
+  const [end, setEnd] = useState(editing?.endDate ?? '')
+  const [periods, setPeriods] = useState<TimeOffPeriod[]>(editing ? editing.periods : initialKind === 'extra' ? [] : ['morning', 'afternoon'])
+  const [clientId, setClientId] = useState(editing?.clientId ?? '')
+  const [projectId, setProjectId] = useState(editing?.projectId ?? '')
+  const [description, setDescription] = useState(editing?.description === NO_REASON ? '' : editing?.description ?? '')
+  const [days, setDays] = useState(editing?.kind === 'adjustment' ? String(Math.abs(editing.amount)) : '')
+  const [sign, setSign] = useState<'add' | 'sub'>(editing?.kind === 'adjustment' && editing.amount < 0 ? 'sub' : 'add')
   const [result, setResult] = useState<{ key: string; data?: TimeOffPreview; error?: string }>({ key: '' })
   const [saving, setSaving] = useState(false)
 
@@ -73,8 +76,9 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
 
   const approver = !!userId && canApprove(userId)
   // Lançado por quem aprova já nasce aprovado; folga e férias do próprio administrador continuam como pedido
-  const direct = approver && (userId !== me || kind === 'adjustment' || kind === 'extra')
-  const kinds = (['day_off', 'extra', 'credit_vacation', ...(approver ? ['adjustment'] : [])] as TimeOffKind[])
+  const direct = approver && (!!editing || userId !== me || kind === 'adjustment' || kind === 'extra')
+  const kinds: TimeOffKind[] = editing ? (isAbsenceKind(editing.kind) ? ['day_off', 'credit_vacation'] : [editing.kind])
+    : ['day_off', 'extra', 'credit_vacation', ...(approver ? ['adjustment' as const] : [])]
 
   const realEnd = kind === 'adjustment' ? start : end || start
   const needsPeriods = kind === 'extra' || kind === 'day_off'
@@ -97,7 +101,11 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
 
   const amount = (sign === 'sub' ? -1 : 1) * Number(days)
   const needsReason = kind === 'extra'
-  const overLimit = !!current?.data && current.data.amount < 0 && current.data.after < -current.data.negativeLimit
+  // o que já está aprovado e volta para o saldo quando a mudança entrar
+  const today = localTodayISO()
+  const base = editing?.status === 'approved' ? editing : editing?.replaces ? requests.find((r) => r.id === editing.replaces && r.status === 'approved') : undefined
+  const back = !base || (base.kind === 'extra' && base.endDate > today && base.endDate > realEnd) ? 0 : base.amount
+  const overLimit = !!current?.data && current.data.amount < 0 && current.data.after - back < -current.data.negativeLimit
   const canSave = !saving && !!userId && (!needsReason || !!description.trim())
     && (kind === 'adjustment' ? !!start && Number(days) > 0 : !!current?.data && !overLimit)
 
@@ -114,11 +122,20 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
 
   async function save() {
     setSaving(true)
-    const id = await submit({
+    const input = {
       userId, kind: finalKind, startDate: start, endDate: realEnd, periods: kind === 'adjustment' ? [] : periods,
       amount: kind === 'adjustment' ? amount : undefined,
       clientId: kind === 'extra' ? clientId : undefined, projectId: kind === 'extra' ? projectId : undefined, description,
-    })
+    }
+    if (editing) {
+      const id = await edit(editing.id, input)
+      setSaving(false)
+      if (!id) return
+      useToastStore.getState().addToast(editing.status === 'pending' ? 'Pedido alterado. Continua em análise' : direct ? 'Alteração feita e já aprovada' : 'Alteração enviada para aprovação', 'success')
+      onCreated(id)
+      return
+    }
+    const id = await submit(input)
     // Sem a migração 20261223, o extra do próprio administrador nasce como pedido: aprova em seguida
     const pending = !!id && useTimeOffStore.getState().requests.find((r) => r.id === id)?.status === 'pending'
     const approved = direct && (!pending || await useTimeOffStore.getState().decide(id, true))
@@ -136,13 +153,23 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
 
   return (
     <Modal
-      open title={fixedUser && fixedUser !== me ? `Lançar para ${nameOf(fixedUser)}` : fixedUser ? 'Novo pedido' : 'Lançar para a equipe'} onClose={onClose}
+      open title={editing ? `Editar ${kindLabel(editing)}${editing.userId === me ? '' : `: ${nameOf(editing.userId)}`}` : fixedUser && fixedUser !== me ? `Lançar para ${nameOf(fixedUser)}` : fixedUser ? 'Novo pedido' : 'Lançar para a equipe'} onClose={onClose}
       footer={<>
         <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-        <Button onClick={save} disabled={!canSave}>{saving ? 'Enviando...' : direct ? 'Lançar' : 'Pedir aprovação'}</Button>
+        <Button onClick={save} disabled={!canSave}>{saving ? 'Enviando...' : editing && (direct || editing.status === 'pending') ? 'Salvar' : direct ? 'Lançar' : 'Pedir aprovação'}</Button>
       </>}
     >
       <div className="space-y-4">
+        {editing && editing.status === 'approved' && !approver && (
+          <p className="rounded-[var(--radius-lg)] px-3 py-2 text-[12.5px]" style={{ background: 'var(--badge-amber-bg)', color: 'var(--text-primary)' }}>
+            O líder precisa aprovar a mudança. Até lá, continua valendo o que já foi aprovado.
+          </p>
+        )}
+        {editing && decisions.some((d) => d.requestId === editing.id && d.decision !== 'keep') && (
+          <p className="rounded-[var(--radius-lg)] px-3 py-2 text-[12.5px]" style={{ background: 'var(--badge-amber-bg)', color: 'var(--text-primary)' }}>
+            Tarefas já adiadas ou passadas por causa deste pedido não voltam sozinhas.
+          </p>
+        )}
         {!fixedUser && (
           <Field label="Pessoa" required>
             <SearchableSelect value={userId} onChange={(id) => { setUserId(id); if (kind === 'adjustment' && !canApprove(id)) changeKind('day_off') }} placeholder="Escolha a pessoa"
@@ -152,7 +179,7 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
         <Field label="Tipo">
           <Pills value={[kind]} options={kinds.map((k) => ({ id: k, label: KIND_LABEL[k] }))} onToggle={changeKind} />
           <p className="text-[12px] pt-1" style={{ color: 'var(--text-tertiary)' }}>{HELP[kind]}</p>
-          {(kind === 'day_off' || kind === 'credit_vacation') && (
+          {!editing && (kind === 'day_off' || kind === 'credit_vacation') && (
             <p className="mt-2 rounded-[var(--radius-lg)] px-3 py-2 text-[12.5px]" style={{ background: 'var(--badge-amber-bg)', color: 'var(--text-secondary)' }}>
               <strong style={{ color: 'var(--text-primary)' }}>Férias CLT</strong> não são pedidas aqui: siga o processo do DP, no Ploomes. Depois elas aparecem no Open.{onSimulate && userId && <> <button type="button" className="underline font-medium" style={{ color: 'var(--text-primary)' }} onClick={() => onSimulate(userId)}>Simular férias CLT</button></>}
             </p>
@@ -221,7 +248,7 @@ export function NewRequestModal({ userId: fixedUser, initialKind = 'day_off', on
                   )}
                   {kind !== 'clt_vacation' && (
                     <p className="mt-1" style={{ color: 'var(--text-secondary)' }}>
-                      Saldo na data: {fmtDays(current.data.balance)}. Depois: <strong style={{ color: current.data.after < 0 ? 'var(--color-danger-text)' : undefined }}>{fmtDays(current.data.after)}</strong>.
+                      {base && <>Hoje este pedido vale {fmtSigned(base.amount)}. </>}Saldo na data{base ? ', sem ele' : ''}: {fmtDays(current.data.balance - back)}. Depois: <strong style={{ color: current.data.after - back < 0 ? 'var(--color-danger-text)' : undefined }}>{fmtDays(current.data.after - back)}</strong>.
                     </p>
                   )}
                   {inRange.length > 0 && <p className="mt-1" style={{ color: 'var(--text-secondary)' }}>{inRange.length === 1 ? 'Feriado' : 'Feriados'} no período: {inRange.map((h) => `${holidayNames[h] ?? 'Feriado'} (${day(h)})`).join(', ')}.</p>}

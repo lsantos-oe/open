@@ -42,7 +42,7 @@ export function TeamCalendar({ people, onOpen }: { people: { id: string; name: s
           </tr></thead>
           <tbody>
             {people.map((p) => {
-              const own = live.filter((r) => r.userId === p.id)
+              const own = live.filter((r) => r.userId === p.id).sort((a, b) => Number(a.status === 'pending') - Number(b.status === 'pending')) // aprovado por cima
               return (
                 <tr key={p.id}>
                   <td className="sticky left-0 pr-2 truncate text-[12.5px]" style={{ maxWidth: 130, background: 'var(--surface-card)', color: 'var(--text-primary)' }} title={p.name}>{p.name}</td>
