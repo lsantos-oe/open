@@ -6,6 +6,7 @@ import { useTimeOffStore } from '@/stores/useTimeOffStore'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Input'
+import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import { DateRangeField } from '@/components/ui/DatePicker'
 import type { TimeOffRequest } from '@/types/timeOff'
 import { Switch } from '@/components/ui/FilterMenu'
@@ -22,7 +23,17 @@ const APPROVED = '#5B6FB5'
 const weekday = (iso: string) => format(parseISO(iso), 'EEE, d MMM', { locale: ptBR })
 
 /** Só simula: férias CLT são pedidas e aprovadas no Ploomes. Nada é gravado aqui. */
-export function CltSimulator({ userId, onClose, onOpen }: { userId: string; onClose: () => void; onOpen: (requestId: string) => void }) {
+interface Props {
+  /** Vazio = ainda falta escolher a pessoa. */
+  userId: string
+  /** Quem dá para simular (a própria pessoa e os liderados). Com uma só, o campo não aparece. */
+  people: { id: string; name: string }[]
+  onPerson: (userId: string) => void
+  onClose: () => void
+  onOpen: (requestId: string) => void
+}
+
+export function CltSimulator({ userId, people, onPerson, onClose, onOpen }: Props) {
   const { me, day, nameOf, conflictsOf } = useTimeOffContext()
   const { holidays, holidayNames, workdays } = useAppStore((s) => s.settings)
   const { clt, requests } = useTimeOffStore()
@@ -34,7 +45,7 @@ export function CltSimulator({ userId, onClose, onOpen }: { userId: string; onCl
 
   const own = useMemo(() => requests.filter((r) => r.userId === userId && r.status === 'approved' && isAbsenceKind(r.kind)), [requests, userId])
   const cal = useMemo(() => ({ holidays, workdays, absences: own, bridges }), [holidays, workdays, own, bridges])
-  const ready = !!start && !!end && end >= start
+  const ready = !!userId && !!start && !!end && end >= start
   const sim = useMemo(() => (ready ? simulateClt(start, end, cal) : null), [ready, start, end, cal])
   const better = useMemo(() => (sim ? betterStart(sim, today, cal) : null), [sim, today, cal])
   const shorter = useMemo(() => (sim ? shorterWithBridges(sim, cal) : null), [sim, cal])
@@ -64,9 +75,15 @@ export function CltSimulator({ userId, onClose, onOpen }: { userId: string; onCl
   const warn = (text: ReactNode) => <p className="rounded-[var(--radius-lg)] px-3 py-2 text-[12.5px]" style={{ background: 'var(--badge-amber-bg)', color: 'var(--text-primary)' }}>{text}</p>
 
   return (
-    <Modal open size="lg" title={userId === me ? 'Simular férias CLT' : `Simular férias CLT: ${nameOf(userId)}`} onClose={onClose}
+    <Modal open size="lg" title={!userId || userId === me ? 'Simular férias CLT' : `Simular férias CLT: ${nameOf(userId)}`} onClose={onClose}
       footer={<Button variant="secondary" onClick={onClose}>Fechar</Button>}>
       <div className="space-y-4">
+        {people.length > 1 && (
+          <Field label="Pessoa" required>
+            <SearchableSelect value={userId} onChange={onPerson} placeholder="Escolha a pessoa"
+              options={people.map((p) => ({ id: p.id, label: `${p.name}${p.id === me ? ' (você)' : ''}` }))} />
+          </Field>
+        )}
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <Field label="Período das férias" required>
           <DateRangeField className="sm:!w-80" start={start} end={end} onChange={(s, e) => { setStart(s); setEnd(e) }} startLabel="Início" endLabel="Fim" />
@@ -76,7 +93,7 @@ export function CltSimulator({ userId, onClose, onOpen }: { userId: string; onCl
         </label>
         </div>
         {!sim ? <p className="rounded-[var(--radius-lg)] p-3 text-[13px]" style={{ background: 'var(--surface-subtle)', color: 'var(--text-tertiary)' }}>
-          Escolha as datas para ver o desconto, o saldo que sobra, os dias reais de descanso e as tarefas afetadas.{balance ? ` Saldo hoje: ${fmtDays(balance.balance)}.` : ''}
+          {userId ? 'Escolha as datas' : 'Escolha a pessoa e as datas'} para ver o desconto, o saldo que sobra, os dias reais de descanso e as tarefas afetadas.{balance ? ` Saldo hoje: ${fmtDays(balance.balance)}.` : ''}
         </p> : <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {stat('Desconto', fmtDays(sim.charged), 'dias corridos, com fins de semana e feriados')}
