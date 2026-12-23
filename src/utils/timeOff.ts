@@ -1,6 +1,6 @@
 import { differenceInCalendarDays, parseISO } from 'date-fns'
 import type { Entry, Incident, Phase, Project, ProjectCycle, Workdays } from '@/types'
-import type { TimeOffAbsence, TimeOffDayKind, TimeOffKind, TimeOffPeriod, TimeOffRequest, TimeOffStatus } from '@/types/timeOff'
+import type { TimeOffAbsence, TimeOffClt, TimeOffDayKind, TimeOffKind, TimeOffPeriod, TimeOffRequest, TimeOffStatus } from '@/types/timeOff'
 import type { BadgeVariant } from '@/components/ui/Badge'
 import { addWorkdays, parseHolidays, toISODate, workdaysBetween } from '@/utils/businessDays'
 import { applyDateChange, buildEntryMap } from '@/utils/dateEngine'
@@ -65,6 +65,13 @@ export function periodsText(periods: TimeOffPeriod[]): string {
 }
 
 export type FormatDay = (iso: string) => string
+
+/** "10 dias", "Não vendeu". Vazio = ainda não lido do Ploomes. */
+export const soldText = (c: TimeOffClt) => (c.soldDays === undefined ? '' : c.soldDays > 0 ? fmtDays(c.soldDays) : 'Não vendeu')
+/** Período de 14 dias no ciclo atual: "Já tirou", "Em andamento", "Marcado" ou "Ainda não". */
+export const period14Text = (c: TimeOffClt, today: string) => (c.period14 === undefined ? '' : !c.period14 ? 'Ainda não'
+  : c.period14Start && c.period14Start > today ? 'Marcado' : c.period14End && c.period14End >= today ? 'Em andamento' : 'Já tirou')
+export const period14Dates = (c: TimeOffClt, day: FormatDay) => (c.period14Start && c.period14End ? `${day(c.period14Start)} a ${day(c.period14End)}` : '')
 
 export function requestWhen(r: Pick<TimeOffRequest, 'kind' | 'startDate' | 'endDate' | 'periods'>, day: FormatDay): string {
   const range = r.startDate === r.endDate ? day(r.startDate) : `${day(r.startDate)} a ${day(r.endDate)}`

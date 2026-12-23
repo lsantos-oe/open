@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { TimeOffBalance, TimeOffClt } from '@/types/timeOff'
-import { fmtDays, fmtSigned } from '@/utils/timeOff'
+import { localTodayISO } from '@/utils/closeOut'
+import { fmtDays, fmtSigned, period14Dates, period14Text, soldText } from '@/utils/timeOff'
 import type { FormatDay } from '@/utils/timeOff'
 
 const WIDTH = 250
@@ -17,7 +18,7 @@ export function AvailableDays({ balance: b, clt, day }: { balance: Pick<TimeOffB
       <span className={`whitespace-nowrap ${opts.strong ? 'font-semibold' : ''}`} style={{ color: opts.danger ? 'var(--color-danger-text)' : 'var(--text-primary)' }}>{value}</span>
     </div>
   )
-  const below = !!at && at.bottom + 190 < window.innerHeight
+  const below = !!at && at.bottom + 280 < window.innerHeight
   return (
     <span tabIndex={0} className="inline-block cursor-help rounded outline-offset-2" data-testid="available"
       onMouseEnter={(e) => setAt(e.currentTarget.getBoundingClientRect())} onMouseLeave={() => setAt(null)}
@@ -32,6 +33,10 @@ export function AvailableDays({ balance: b, clt, day }: { balance: Pick<TimeOffB
           {line('Créditos', fmtDays(b.available), { danger: b.available < 0 })}
           {line('Férias CLT', clt ? fmtDays(clt.balance) : 'sem saldo', { danger: !!clt && clt.balance < 0, hint: clt?.expiresOn ? `vencem em ${day(clt.expiresOn)}` : undefined })}
           <div className="border-t mt-1 pt-1" style={{ borderColor: 'var(--border-default)' }}>{line('Disponível', fmtDays(b.available + (clt?.balance ?? 0)), { strong: true })}</div>
+          {clt?.soldDays !== undefined && <div className="border-t mt-1 pt-1" style={{ borderColor: 'var(--border-default)' }}>
+            {line('Dias vendidos', soldText(clt), { hint: clt.soldBefore ? `${fmtDays(clt.soldBefore)} em ciclos anteriores` : 'neste ciclo de férias' })}
+            {line('Período de 14 dias', period14Text(clt, localTodayISO()), { hint: period14Dates(clt, day) || 'neste ciclo de férias' })}
+          </div>}
           {b.planned !== 0 && line('Previsto', fmtSigned(b.planned), { hint: 'aprovado, ainda não entrou' })}
           {b.pending !== 0 && line('Em análise', fmtSigned(b.pending))}
         </div>, document.body)}

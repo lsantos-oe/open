@@ -2,7 +2,7 @@ import { ReactNode, useMemo } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { useTimeOffStore } from '@/stores/useTimeOffStore'
 import type { TimeOffRequest } from '@/types/timeOff'
-import { absenceSource, fmtDays, fmtSigned, isAbsenceKind, isPendingEdit, kindLabel, requestWhen, STATUS_STYLE, usesCredits } from '@/utils/timeOff'
+import { absenceSource, fmtDays, fmtSigned, isAbsenceKind, isPendingEdit, kindLabel, period14Dates, period14Text, requestWhen, soldText, STATUS_STYLE, usesCredits } from '@/utils/timeOff'
 import { format, parseISO } from 'date-fns'
 import { localTodayISO } from '@/utils/closeOut'
 import { useTimeOffContext } from './useTimeOffContext'
@@ -70,6 +70,16 @@ export function PersonPanel({ userId, onOpen }: { userId: string; onOpen: (id: s
         {stat('Em análise', b.pending ? fmtSigned(b.pending) : '0 dia', `${pending.length} ${pending.length === 1 ? 'pedido aguarda' : 'pedidos aguardam'} aprovação`)}
         {c && stat('Férias CLT', fmtDays(c.balance), `${c.expiresOn ? `vencem em ${day(c.expiresOn)} · ` : ''}peça ao DP, pelo Ploomes · lido em ${day(localDay(c.syncedAt))}`, c.balance < 0 ? 'var(--color-danger-text)' : undefined)}
       </div>
+      {c?.soldDays !== undefined && (
+        <Card title="Férias CLT neste ciclo" extra={c.expiresOn && <span className="text-[12px]" style={{ color: 'var(--text-tertiary)' }}>ciclo até {day(c.expiresOn)}</span>}>
+          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-[13px]" data-testid="clt-cycle">
+            {([['Dias vendidos', soldText(c), c.soldBefore ? `${fmtDays(c.soldBefore)} em ciclos anteriores` : ''], ['Período de 14 dias', period14Text(c, today), period14Dates(c, day)]] as const).map(([label, value, hint]) => (
+              <div key={label}><dt style={{ color: 'var(--text-tertiary)' }}>{label}</dt>
+                <dd style={{ color: 'var(--text-primary)' }}><span className="font-medium">{value}</span>{hint && <span style={{ color: 'var(--text-secondary)' }}> · {hint}</span>}</dd></div>
+            ))}
+          </dl>
+        </Card>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-4">
         <Card title="Próximas ausências">{absences.length ? absences.map((r) => <RequestRow key={r.id} r={r} onOpen={onOpen} />) : <Empty>Nenhuma folga ou férias marcada.</Empty>}</Card>
         <Card title="Aguardando aprovação">{pending.length ? pending.map((r) => <RequestRow key={r.id} r={r} onOpen={onOpen} />) : <Empty>Nada em análise.</Empty>}</Card>
