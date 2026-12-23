@@ -93,13 +93,13 @@ export const useTimeOffStore = create<TimeOffStore>((set, get) => ({
       const requests = await fetchAll((a, b) => supabase.from('time_off_requests').select('*').order('start_date', { ascending: false }).order('id').range(a, b))
       const ledger = await fetchAll((a, b) => supabase.from('time_off_ledger').select('*').order('id', { ascending: false }).range(a, b))
       // sem a migração do Ploomes, a página continua funcionando sem o saldo CLT
-      const clt = await supabase.from('time_off_clt').select('user_id, balance, expires_on, synced_at')
+      const clt = await supabase.from('time_off_clt').select('*')
       const decisions = await fetchAll((a, b) => supabase.from('time_off_task_decisions').select('*').order('request_id').order('entry_id').range(a, b))
       const absences = await supabase.rpc('time_off_absences', { p_from: isoIn(-60), p_to: isoIn(730) })
       if (absences.error) throw new Error(absences.error.message)
       set({
         balances: Object.fromEntries(((balances.data ?? []) as any[]).map((b) => [b.user_id, { available: Number(b.available), planned: Number(b.planned), pending: Number(b.pending) }])),
-        clt: Object.fromEntries(((clt.data ?? []) as any[]).map((c) => [c.user_id, { balance: Number(c.balance), expiresOn: c.expires_on ?? undefined, syncedAt: c.synced_at }])),
+        clt: Object.fromEntries(((clt.data ?? []) as any[]).map((c) => [c.user_id, { balance: Number(c.balance), expiresOn: c.expires_on ?? undefined, soldDays: c.sold_days ?? undefined, soldBefore: c.sold_before ?? undefined, period14: c.period14 ?? undefined, period14Start: c.period14_start ?? undefined, period14End: c.period14_end ?? undefined, syncedAt: c.synced_at }])),
         requests: requests.map(toRequest),
         ledger: ledger.map((l) => ({
           id: l.id, userId: l.user_id, requestId: l.request_id, amount: Number(l.amount), effectiveDate: l.effective_date,

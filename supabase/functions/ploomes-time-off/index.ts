@@ -16,8 +16,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2.104.1'
 const PIPELINE = 30001450
 const CONFIRMED_STAGES = [30008455, 30008453, 30008454] // Aguardando Início, Férias, Retorno. Antes disso, ainda em análise.
 const LOST = 3
-const DEAL = { start: 30026332, end: 30026333, type: 30026368 }
-const USER = { balance: 30026533, expires: 30026532 }
+const DEAL = { start: 30026332, end: 30026333, type: 30026368, rest: 30026334, sold: 30026335 }
+const USER = { balance: 30026533, expires: 30026532, periods14: 30027252 }
 const HISTORY_DAYS = 365
 const PAGE = 200
 
@@ -51,6 +51,8 @@ async function ploomesGet<T>(path: string, params: Record<string, string>): Prom
 const props = (ids: number[]) => `OtherProperties($filter=${ids.map((i) => `FieldId eq ${i}`).join(' or ')};$select=FieldId,IntegerValue,DateTimeValue,ObjectValueName)`
 const prop = (row: { OtherProperties: Prop[] }, id: number) => row.OtherProperties.find((p) => p.FieldId === id)
 const dateOf = (row: { OtherProperties: Prop[] }, id: number) => prop(row, id)?.DateTimeValue?.slice(0, 10) ?? null
+/** Um ano antes: as férias do ciclo atual começam depois desse dia. */
+const yearBefore = (iso: string) => `${Number(iso.slice(0, 4)) - 1}${iso.slice(4) === '-02-29' ? '-02-28' : iso.slice(4)}`
 const isoDay = (offset: number) => new Date(Date.now() - 3 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10) // dia em São Paulo
 
 Deno.serve(async (req: Request) => {
@@ -73,13 +75,35 @@ Deno.serve(async (req: Request) => {
     const today = isoDay(0)
     const users = await ploomesGet<PloomesUser>('Users', { $filter: 'Suspended eq false', $select: 'Id,Email', $expand: `Role($select=Name),${props(Object.values(USER))}` })
     const deals = await ploomesGet<PloomesDeal>('Deals', {
-      $filter: `PipelineId eq ${PIPELINE} and StatusId ne ${LOST} and OtherProperties/any(o: o/FieldId eq ${DEAL.end} and o/DateTimeValue ge ${from}T00:00:00-03:00)`,
+      $filter: `PipelineId eq ${PIPELINE} and StatusId ne ${LOST}`, // tudo: os dias vendidos somam também os ciclos anteriores
       $select: 'Id,OwnerId,StageId', $expand: props(Object.values(DEAL)),
     })
 
     const byEmail = new Map(users.filter((u) => u.Email).map((u) => [u.Email!.trim().toLowerCase(), u]))
     const openIdOf = new Map<number, string>()
-    const balances: { user_id: string; balance: number; expires_on: string | null }[] = []
+    const vacations = new Map<number, { start: string; end: string; rest: number; sold: number }[]>()
+    for (const d of deals) {
+      const start = dateOf(d, DEAL.start)
+      const end = dateOf(d, DEAL.end)
+      if (!d.OwnerId || !start || !end || !CONFIRMED_STAGES.includes(d.StageId) || !/^férias/i.test(prop(d, DEAL.type)?.ObjectValueName ?? '')) continue
+      vacations.set(d.OwnerId, [...(vacations.get(d.OwnerId) ?? []), { start, end, rest: prop(d, DEAL.rest)?.IntegerValue ?? 0, sold: prop(d, DEAL.sold)?.IntegerValue ?? 0 }])
+    }
+    /** Dias vendidos e período de 14 dias no ciclo que termina no vencimento. Sem vencimento, não dá para saber o ciclo. */
+    const cycleOf = (u: PloomesUser) => {
+      const expires = dateOf(u, USER.expires)
+      if (!expires) return {}
+      const since = yearBefore(expires)
+      const all = vacations.get(u.Id) ?? []
+      const sum = (list: typeof all) => list.reduce((n, v) => n + v.sold, 0)
+      const now = all.filter((v) => v.start > since)
+      const long = now.filter((v) => v.rest >= 14).sort((a, b) => a.start.localeCompare(b.start))[0]
+      // o contador do perfil é o do DP; os cards dão as datas
+      return {
+        sold_days: sum(now), sold_before: sum(all.filter((v) => v.start <= since)),
+        period14: !!long || (prop(u, USER.periods14)?.IntegerValue ?? 0) > 0, period14_start: long?.start ?? null, period14_end: long?.end ?? null,
+      }
+    }
+    const balances: ({ user_id: string; balance: number; expires_on: string | null } & ReturnType<typeof cycleOf>)[] = []
     const notFound: string[] = []
     const noBalance: string[] = []
     const newTitles: { id: string; name: string; title: string }[] = []
@@ -96,7 +120,7 @@ Deno.serve(async (req: Request) => {
       else if (!title && !p.job_title) noTitle.push(label)
       const balance = prop(u, USER.balance)?.IntegerValue
       if (balance == null) noBalance.push(label)
-      else balances.push({ user_id: p.id, balance, expires_on: dateOf(u, USER.expires) })
+      else balances.push({ user_id: p.id, balance, expires_on: dateOf(u, USER.expires), ...cycleOf(u) })
     }
 
     const items = []
@@ -109,6 +133,7 @@ Deno.serve(async (req: Request) => {
       const type = prop(d, DEAL.type)?.ObjectValueName ?? ''
       const kind = /^dayoff/i.test(type) ? 'day_off' : /^férias/i.test(type) ? 'clt_vacation' : null
       if (!start || !end || end < start || !kind) { invalid++; continue }
+      if (end < from) continue // histórico
       const confirmed = CONFIRMED_STAGES.includes(d.StageId)
       if (!confirmed && end < today) continue // pedido que passou sem ninguém decidir
       items.push({ external_id: d.Id, user_id: userId, kind, start_date: start, end_date: end, status: confirmed ? 'approved' : 'pending' })

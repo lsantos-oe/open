@@ -1,4 +1,4 @@
--- Rode depois de time_off.sql (mesmo banco descartável) e de 20261224_time_off_ploomes.sql.
+-- Rode depois de time_off.sql (mesmo banco descartável), de 20261224_time_off_ploomes.sql e de 20261227_time_off_clt_cycle.sql.
 -- Lá: a = admin, b = líder de c e e, c = líder de d; f = sem líder.
 \set ON_ERROR_STOP 1
 create function sync(p_items jsonb, p_people jsonb default null) returns jsonb language sql as $$
@@ -20,6 +20,13 @@ select eq(sync(jsonb_build_array(item(1, 'd', 'clt_vacation', '2031-02-10', '203
 select eq((select status || coalesce(cancel_note, '') from time_off_requests where external_id = 2), 'approved', 'reativado');
 select eq((select count(*) from time_off_ledger), (select n from ledger_before), 'créditos intactos');
 select fails($$select sync('[]')$$, 'vazia'); select fails($$select sync('[{"external_id":9}]', '[]')$$, 'vazia');
+
+-- dias vendidos e período de 14 dias; leitura sem esses campos (função antiga) deixa vazio
+select eq((select sold_days from time_off_clt where user_id = u('d')), null::int, 'sem os campos novos');
+select sync(jsonb_build_array(item(1, 'd', 'clt_vacation', '2031-02-10', '2031-02-21', 'approved'), item(2, 'd', 'day_off', '2031-03-03', '2031-03-03', 'approved')),
+  jsonb_build_array(jsonb_build_object('user_id', u('d'), 'balance', 20, 'expires_on', '2031-01-01', 'sold_days', 10, 'sold_before', 5, 'period14', true, 'period14_start', '2030-06-03', 'period14_end', '2030-06-16'),
+    jsonb_build_object('user_id', u('b'), 'balance', -10)));
+select eq((select format('%s %s %s %s %s', sold_days, sold_before, period14, period14_start, period14_end) from time_off_clt where user_id = u('d')), '10 5 t 2030-06-03 2030-06-16', 'ciclo gravado');
 
 set role authenticated;
 select login('d'); select eq((select balance from time_off_clt), 20.0, 'd vê o próprio saldo');
