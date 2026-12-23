@@ -21,6 +21,11 @@ import type { TimeOffKind } from '@/types/timeOff'
 import { periodsText } from '@/utils/timeOff'
 import { localTodayISO } from '@/utils/closeOut'
 
+const RANGES = ['7', '15', '30', '60', '90'] as const
+type Range = (typeof RANGES)[number]
+const RANGE_KEY = 'open-timeoff-away-days'
+const savedRange = (): Range => { try { return RANGES.find((d) => d === localStorage.getItem(RANGE_KEY)) ?? '30' } catch { return '30' } }
+
 /** Férias e folgas. URL: ?tab=team (Minha equipe), &person=<id> (painel de um liderado), &request=<id> (abre o pedido). */
 export default function TimeOffPage() {
   const { t } = useTranslation()
@@ -33,6 +38,8 @@ export default function TimeOffPage() {
   const { holidays, holidayNames } = useAppStore((s) => s.settings)
   const [simulating, setSimulating] = useState<string | null>(null)
   const [bulk, setBulk] = useState(false)
+  const [range, setRange] = useState(savedRange)
+  const changeRange = (d: Range) => { setRange(d); try { localStorage.setItem(RANGE_KEY, d) } catch { /* só não lembra na próxima vez */ } }
 
   const requestId = params.get('request')
   // Recarrega ao entrar e ao chegar por uma notificação: outra pessoa pode ter mudado algo
@@ -59,9 +66,9 @@ export default function TimeOffPage() {
   const open = (id: string) => go({ request: id })
 
   const today = localTodayISO()
-  const horizon = format(addDays(new Date(), 30), 'yyyy-MM-dd')
+  const horizon = format(addDays(new Date(), Number(range)), 'yyyy-MM-dd')
   const nextHolidays = holidays.filter((h) => h >= today).slice(0, 4)
-  const away = absences.filter((a) => a.userId !== me && a.endDate >= today && a.startDate <= horizon)
+  const away = absences.filter((a) => a.endDate >= today && a.startDate <= horizon)
 
   if (!loaded) {
     return (
@@ -107,10 +114,10 @@ export default function TimeOffPage() {
 
       {tab === 'me' && <>
         <PersonPanel userId={me} onOpen={open} />
-        <Card title="Quem estará ausente nos próximos 30 dias">
-          {away.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--text-tertiary)' }}>Ninguém do time tem ausência marcada.</p> : (
+        <Card title={`Quem estará ausente nos próximos ${range} dias`} extra={<div role="group" aria-label="Quantos dias mostrar" className="max-w-full overflow-x-auto [&_button]:shrink-0"><ViewToggle value={range} onChange={changeRange} options={RANGES.map((d) => ({ value: d, label: d }))} /></div>}>
+          {away.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--text-tertiary)' }}>Ninguém tem ausência marcada nesse período.</p> : (
             <ul className="space-y-1.5">{away.map((a, i) => (
-              <li key={i} className="flex justify-between gap-3 text-[13px]"><span className="min-w-0" style={{ color: 'var(--text-primary)' }}>{nameOf(a.userId)}</span>
+              <li key={i} className="flex flex-wrap justify-between gap-x-3 text-[13px]"><span className="min-w-0" style={{ color: 'var(--text-primary)' }}>{nameOf(a.userId)}{a.userId === me && <span style={{ color: 'var(--text-tertiary)' }}> (você)</span>}</span>
                 <span className="text-right" style={{ color: 'var(--text-secondary)' }}>{a.startDate === a.endDate ? day(a.startDate) : `${day(a.startDate)} a ${day(a.endDate)}`}{a.periods.length === 1 ? `, ${periodsText(a.periods)}` : ''}</span></li>
             ))}</ul>
           )}
@@ -118,8 +125,8 @@ export default function TimeOffPage() {
         {nextHolidays.length > 0 && (
           <Card title="Próximos feriados">
             <ul className="space-y-1.5">{nextHolidays.map((h) => (
-              <li key={h} className="flex justify-between gap-3 text-[13px]"><span className="min-w-0" style={{ color: 'var(--text-primary)' }}>{holidayNames[h] ?? 'Feriado'}</span>
-                <span className="text-right whitespace-nowrap" style={{ color: 'var(--text-secondary)' }}>{format(parseISO(h), 'EEEE', { locale: ptBR })}, {day(h)}</span></li>
+              <li key={h} className="flex flex-wrap justify-between gap-x-3 text-[13px]"><span className="min-w-0" style={{ color: 'var(--text-primary)' }}>{holidayNames[h] ?? 'Feriado'}</span>
+                <span className="text-right" style={{ color: 'var(--text-secondary)' }}>{format(parseISO(h), 'EEEE', { locale: ptBR })}, {day(h)}</span></li>
             ))}</ul>
           </Card>
         )}
