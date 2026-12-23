@@ -50,6 +50,11 @@ export default function TimeOffPage() {
     [directory, balances, me, isAdmin],
   )
   const people = useMemo(() => everyone.filter((p) => inView(p.id)), [everyone, inView])
+  // a própria pessoa primeiro; quem abriu pelo painel de alguém continua na lista mesmo fora da visão atual
+  const simulable = useMemo(() => [
+    { id: me, name: nameOf(me) },
+    ...everyone.filter((p) => p.id !== me && (inView(p.id) || p.id === simulating)),
+  ], [me, nameOf, everyone, inView, simulating])
   const hasTeam = isAdmin || people.length > 0
   const tab = params.get('tab') === 'team' && hasTeam ? 'team' : 'me'
   const person = tab === 'team' ? everyone.find((p) => p.id === params.get('person')) : undefined
@@ -85,7 +90,7 @@ export default function TimeOffPage() {
       <div className="flex items-center gap-2 mb-6 flex-wrap">
         <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{t('nav.timeOff')}</h1>
         <div className="flex-1" />
-        {(tab === 'me' || person) && <Button size="sm" variant="secondary" onClick={() => setSimulating(person?.id ?? me)}>Simular férias CLT</Button>}
+        <Button size="sm" variant="secondary" onClick={() => setSimulating(person?.id ?? (tab === 'me' ? me : ''))}>Simular férias CLT</Button>
         {tab === 'me' ? <>
           <Button size="sm" variant="secondary" onClick={() => setCreating({ userId: me, kind: 'extra' })}>Registrar trabalho extra</Button>
           <Button size="sm" onClick={() => setCreating({ userId: me, kind: 'day_off' })}>Pedir folga ou férias</Button>
@@ -143,7 +148,7 @@ export default function TimeOffPage() {
         const r = useTimeOffStore.getState().requests.find((x) => x.id === id)
         if (r?.status === 'approved' && r.kind !== 'adjustment' && r.kind !== 'extra') open(id)
       }} />}
-      {simulating && <CltSimulator userId={simulating} onClose={() => setSimulating(null)} onOpen={(id) => { setSimulating(null); open(id) }} />}
+      {simulating !== null && <CltSimulator userId={simulating} people={simulable} onPerson={setSimulating} onClose={() => setSimulating(null)} onOpen={(id) => { setSimulating(null); open(id) }} />}
       {bulk && <BulkCreditsModal onClose={() => setBulk(false)} />}
       {request && <RequestDetailModal key={request.id} request={request} onOpen={open} onClose={() => go({ request: null }, true)} />}
     </div>
