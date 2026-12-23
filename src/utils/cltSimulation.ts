@@ -1,4 +1,4 @@
-import { addDays, differenceInCalendarDays, format, getDay, parseISO } from 'date-fns'
+import { addDays, addYears, differenceInCalendarDays, format, getDay, parseISO } from 'date-fns'
 import type { Workdays } from '@/types'
 
 const shift = (iso: string, days: number) => format(addDays(parseISO(iso), days), 'yyyy-MM-dd')
@@ -66,12 +66,15 @@ export function simulateClt(start: string, end: string, cal: CltCalendar): CltSi
 }
 
 /** Mesma quantidade de dias, até 10 dias antes ou depois, com mais descanso seguido. Só datas em que a CLT permite começar. */
-export function betterStart(sim: CltSimulation, today: string, cal: CltCalendar): CltSimulation | null {
+export function betterStart(sim: CltSimulation, today: string, cal: CltCalendar, expiresOn?: string): CltSimulation | null {
   let best: CltSimulation | null = null
   for (let n = 1; n <= 10; n++) {
     for (const s of [-n, n]) {
       const start = shift(sim.start, s)
       const end = shift(sim.end, s)
+      // não troca um aviso por outro: respeita os 30 dias de antecedência e o vencimento se o período já respeitava
+      if (start < shift(today, 30) && sim.start >= shift(today, 30)) continue
+      if (expiresOn && end > expiresOn && sim.end <= expiresOn) continue
       if (start <= today || cal.absences.some((a) => a.startDate <= end && a.endDate >= start)) continue
       const other = simulateClt(start, end, cal)
       if (!other.startNotAllowed && other.offDays > (best ?? sim).offDays) best = other
@@ -92,5 +95,49 @@ export function shorterWithBridges(sim: CltSimulation, cal: CltCalendar): CltSim
   const end = trim(sim.end, -1)
   if ((start === sim.start && end === sim.end) || end < start) return null
   const shorter = simulateClt(start, end, cal)
+  if (sim.charged >= 14 && shorter.charged < 14) return null // perderia o período de 14 dias
   return shorter.charged >= 5 && !shorter.startNotAllowed && shorter.offDays >= sim.offDays ? shorter : null
+}
+
+export interface CltRulesInput {
+  today: string
+  /** Saldo e vencimento lidos do Ploomes. Sem valor: não dá para conferir as regras do ciclo. */
+  balance?: { balance: number; expiresOn?: string; period14?: boolean }
+  /** Outras férias CLT da pessoa, tiradas ou marcadas. */
+  others: { startDate: string; endDate: string }[]
+  day: (iso: string) => string
+}
+
+const days = (n: number) => `${n.toLocaleString('pt-BR')} ${Math.abs(n) <= 1 ? 'dia' : 'dias'}`
+const lengthOf = (a: { startDate: string; endDate: string }) => differenceInCalendarDays(parseISO(a.endDate), parseISO(a.startDate)) + 1
+
+/** Regras da CLT que o período simulado não cumpre ou põe em risco (arts. 134, 135 e 137). Só avisa. */
+export function cltWarnings(sim: CltSimulation, { today, balance, others, day }: CltRulesInput): string[] {
+  const out: string[] = []
+  const left = balance ? balance.balance - sim.charged : null
+  const expires = balance?.expiresOn
+  const notice = differenceInCalendarDays(parseISO(sim.start), parseISO(today))
+
+  if (notice < 0) out.push('A data de início já passou.')
+  else if (notice < 30) out.push(`${notice === 0 ? 'O início é hoje' : notice === 1 ? 'Falta 1 dia para o início' : `Faltam ${notice} dias para o início`}. A empresa precisa comunicar as férias com pelo menos 30 dias de antecedência: confirme com o DP.`)
+  if (sim.startNotAllowed) out.push('As férias não podem começar nos 2 dias antes de feriado ou do descanso semanal, nem no próprio dia.')
+  if (sim.charged < 5) out.push('Cada período de férias precisa ter pelo menos 5 dias corridos.')
+  if (left !== null && left < 0) out.push(`Faltam ${days(-left)} de saldo para esse período.`)
+  if (expires && sim.end > expires) {
+    const late = differenceInCalendarDays(parseISO(sim.end), parseISO(sim.start > expires ? shift(sim.start, -1) : expires))
+    out.push(`O saldo vence em ${day(expires)}, e ${sim.start > expires ? 'o período inteiro fica' : `${days(late)} ${late === 1 ? 'fica' : 'ficam'}`} depois disso. Férias dadas fora do prazo da CLT são pagas em dobro: antecipe as datas ou confirme o prazo com o DP.`)
+  }
+  // depois do vencimento, o saldo e os períodos seriam de outro ciclo
+  if (left === null || left < 0 || (expires && sim.start > expires)) return out
+
+  const from = expires && format(addYears(parseISO(expires), -1), 'yyyy-MM-dd')
+  const cycle = expires && from ? others.filter((a) => a.startDate > from && a.startDate <= expires && !(a.startDate <= sim.end && a.endDate >= sim.start)) : []
+  const has14 = sim.charged >= 14 || balance?.period14 || cycle.some((a) => lengthOf(a) >= 14)
+  if (!has14 && left < 14) {
+    out.push(`Um dos períodos do ciclo precisa ter pelo menos 14 dias corridos. Este tem ${days(sim.charged)} e ${left <= 1 ? 'sobra' : 'sobram'} ${days(left)}, então não cabe mais um de 14${balance?.period14 === false ? '' : '. Se a pessoa já tirou esse período, desconsidere'}.`)
+  }
+  if (left > 0 && left < 5) out.push(`${left <= 1 ? 'Sobra' : 'Sobram'} ${days(left)}, menos que o mínimo de 5 para outro período. Inclua nestas férias ou veja com o DP o que fazer com ${left <= 1 ? 'ele' : 'eles'}.`)
+  if (cycle.length >= 3) out.push(`As férias do ciclo podem ser divididas em até 3 períodos, e já há ${cycle.length} no Open.`)
+  else if (cycle.length === 2 && left > 0) out.push(`Este seria o 3º e último período do ciclo, e ainda ${left <= 1 ? 'sobraria' : 'sobrariam'} ${days(left)}.`)
+  return out
 }

@@ -112,7 +112,15 @@ export interface TimeOffAbsence {
 /** Saldo de férias CLT, como está no perfil da pessoa no Ploomes. */
 export interface TimeOffClt {
   balance: number
+  /** Fim do ciclo atual. */
   expiresOn?: string
+  /** Dias vendidos no ciclo atual e nos anteriores. Sem valor: ainda não lido. */
+  soldDays?: number
+  soldBefore?: number
+  /** Tem um período de 14 dias ou mais no ciclo atual. As datas podem faltar; no futuro, está só marcado. */
+  period14?: boolean
+  period14Start?: string
+  period14End?: string
   syncedAt: string
 }
 

@@ -12,7 +12,7 @@ import type { TimeOffRequest } from '@/types/timeOff'
 import { Switch } from '@/components/ui/FilterMenu'
 import { fmtDays, isAbsenceKind, kindLabel, usesCredits } from '@/utils/timeOff'
 import { localTodayISO } from '@/utils/closeOut'
-import { betterStart, shorterWithBridges, simulateClt } from '@/utils/cltSimulation'
+import { betterStart, cltWarnings, shorterWithBridges, simulateClt } from '@/utils/cltSimulation'
 import { ConflictList, scopeName } from './ConflictList'
 import { TeamOverlap } from './TeamOverlap'
 import { useTimeOffContext } from './useTimeOffContext'
@@ -47,7 +47,8 @@ export function CltSimulator({ userId, people, onPerson, onClose, onOpen }: Prop
   const cal = useMemo(() => ({ holidays, workdays, absences: own, bridges }), [holidays, workdays, own, bridges])
   const ready = !!userId && !!start && !!end && end >= start
   const sim = useMemo(() => (ready ? simulateClt(start, end, cal) : null), [ready, start, end, cal])
-  const better = useMemo(() => (sim ? betterStart(sim, today, cal) : null), [sim, today, cal])
+  const better = useMemo(() => (sim ? betterStart(sim, today, cal, balance?.expiresOn) : null), [sim, today, cal, balance])
+  const rules = useMemo(() => (sim ? cltWarnings(sim, { today, balance, day, others: requests.filter((r) => r.userId === userId && r.kind === 'clt_vacation' && (r.status === 'approved' || r.status === 'pending')) }) : []), [sim, today, balance, day, requests, userId])
   const shorter = useMemo(() => (sim ? shorterWithBridges(sim, cal) : null), [sim, cal])
   const conflicts = useMemo(() => (ready ? conflictsOf({ userId, kind: 'clt_vacation', startDate: start, endDate: end }) : []), [ready, userId, start, end, conflictsOf])
   const projects = [...new Set(conflicts.filter((c) => c.scope.kind !== 'standalone').map(scopeName))]
@@ -126,10 +127,12 @@ export function CltSimulator({ userId, people, onPerson, onClose, onOpen }: Prop
                 ...(own.some((r) => r.startDate <= sim.offTo && r.endDate >= sim.offFrom) ? [['Folga já aprovada', { background: APPROVED }] as const] : [])] as const).map(([l, st]) => <span key={l} className="flex items-center gap-1.5"><span style={{ width: 10, height: 10, borderRadius: 3, ...st }} />{l}</span>)}
             </div>
           </div>
-          {sim.startNotAllowed && warn('A CLT não permite começar férias nos 2 dias antes de feriado ou do descanso semanal, nem no próprio dia. Confirme a data com o DP.')}
-          {sim.charged < 5 && warn('Pela CLT, cada período de férias tem pelo menos 5 dias corridos, e um deles pelo menos 14.')}
-          {left !== null && left < 0 && warn(`Faltam ${fmtDays(-left)} de saldo para esse período.`)}
-          {balance?.expiresOn && end > balance.expiresOn && warn(`O saldo atual vence em ${day(balance.expiresOn)}, antes do fim desse período.`)}
+          {rules.length > 0 && (
+            <div className="rounded-[var(--radius-lg)] px-3 py-2 text-[12.5px]" style={{ background: 'var(--badge-amber-bg)', color: 'var(--text-primary)' }} data-testid="clt-rules">
+              <p className="font-medium" style={{ color: 'var(--color-warning-text)' }}>Confira antes de pedir</p>
+              <ul className="mt-1 space-y-1 list-disc pl-4">{rules.map((r) => <li key={r}>{r}</li>)}</ul>
+            </div>
+          )}
           {overlaps.map((r) => {
             const [from, to] = [r.startDate > start ? r.startDate : start, r.endDate < end ? r.endDate : end]
             const twice = creditsIn([r], from, to)
