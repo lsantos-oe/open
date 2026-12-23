@@ -13,6 +13,7 @@ import { DAY_LABEL, effectiveKind, fmtDays, fmtSigned, isAbsenceKind, KIND_LABEL
 import { dayKind } from '@/utils/timeOffBulk'
 import { localTodayISO } from '@/utils/closeOut'
 import { ConflictList } from './ConflictList'
+import { TeamOverlap } from './TeamOverlap'
 import { useTeamView } from './useTeamView'
 import { useTimeOffContext } from './useTimeOffContext'
 
@@ -272,6 +273,7 @@ export function NewRequestModal({ userId: givenUser, initialKind = 'day_off', on
           <Textarea rows={2} value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} placeholder={kind === 'extra' ? 'Ex: virada do ambiente de produção' : ''} />
         </Field>
 
+        {ready && isAbsenceKind(kind) && <TeamOverlap userId={userId} startDate={start} endDate={realEnd} periods={kind === 'day_off' ? periods : ['morning', 'afternoon']} />}
         <ConflictList conflicts={conflicts} day={day} title={userId === me
           ? `Você tem ${conflicts.length} ${conflicts.length === 1 ? 'tarefa' : 'tarefas'} nessas datas. Depois da aprovação, você escolhe o que adiar, passar ou manter.`
           : `${nameOf(userId)} tem ${conflicts.length} ${conflicts.length === 1 ? 'tarefa' : 'tarefas'} nessas datas.`} />

@@ -95,7 +95,7 @@ export const useTimeOffStore = create<TimeOffStore>((set, get) => ({
       // sem a migração do Ploomes, a página continua funcionando sem o saldo CLT
       const clt = await supabase.from('time_off_clt').select('user_id, balance, expires_on, synced_at')
       const decisions = await fetchAll((a, b) => supabase.from('time_off_task_decisions').select('*').order('request_id').order('entry_id').range(a, b))
-      const absences = await supabase.rpc('time_off_absences', { p_from: isoIn(-60), p_to: isoIn(365) })
+      const absences = await supabase.rpc('time_off_absences', { p_from: isoIn(-60), p_to: isoIn(730) })
       if (absences.error) throw new Error(absences.error.message)
       set({
         balances: Object.fromEntries(((balances.data ?? []) as any[]).map((b) => [b.user_id, { available: Number(b.available), planned: Number(b.planned), pending: Number(b.pending) }])),

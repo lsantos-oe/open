@@ -16,6 +16,7 @@ import { AvailableDays } from './AvailableDays'
 import { NextAbsence } from './NextAbsence'
 import { TeamCalendar } from './TeamCalendar'
 import { useTeamView } from './useTeamView'
+import { useTeamOverlap } from './TeamOverlap'
 import { useTimeOffContext } from './useTimeOffContext'
 
 interface Props { people: { id: string; name: string }[]; onOpen: (requestId: string) => void; onPerson: (userId: string) => void }
@@ -23,6 +24,7 @@ interface Props { people: { id: string; name: string }[]; onOpen: (requestId: st
 export function TeamPanel({ people, onOpen, onPerson }: Props) {
   const { directory, me, day, nameOf, conflictsOf, undecidedOf } = useTimeOffContext()
   const { inView, actsOn: canApprove } = useTeamView()
+  const overlapOf = useTeamOverlap()
   const { requests, balances, clt, decide, submit } = useTimeOffStore()
   const [credit, setCredit] = useState<Record<string, { days: string; reason: string }>>({})
   const [busy, setBusy] = useState<string | null>(null)
@@ -64,12 +66,14 @@ export function TeamPanel({ people, onOpen, onPerson }: Props) {
 
   const row = (r: TimeOffRequest, actions: boolean) => {
     const n = conflictsOf(r).length
+    const out = isAbsenceKind(r.kind) ? new Set(overlapOf(r).list.map((o) => o.userId)) : new Set<string>()
     return (
       <div key={r.id} className="flex items-center gap-3 py-2.5 flex-wrap" data-testid="queue-row">
         <button onClick={() => onOpen(r.id)} className="grow basis-[220px] min-w-0 text-left [overflow-wrap:anywhere]">
           <span className="block text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>{nameOf(r.userId)} <span className="font-normal" style={{ color: 'var(--text-secondary)' }}>· {kindLabel(r)}</span></span>
           <span className="block text-[12px]" style={{ color: 'var(--text-tertiary)' }}>{isPendingEdit(r) ? replacedText(r) : ''}{requestWhen(r, day)}{r.description ? ` · ${r.description}` : ''}</span>
         </button>
+        {out.size > 0 && <span title={[...out].map(nameOf).join(', ')}><Badge size="sm">{out.size} do time fora</Badge></span>}
         {n > 0 && <Badge size="sm" variant="yellow">{n} {n === 1 ? 'tarefa' : 'tarefas'} nas datas</Badge>}
         {usesCredits(r) && <span className="text-[13px] font-medium" style={{ color: amountColor(r.amount) }}>{fmtSigned(r.amount)}</span>}
         {actions ? <>

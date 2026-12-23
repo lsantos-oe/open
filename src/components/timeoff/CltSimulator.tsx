@@ -13,6 +13,7 @@ import { fmtDays, isAbsenceKind, kindLabel, usesCredits } from '@/utils/timeOff'
 import { localTodayISO } from '@/utils/closeOut'
 import { betterStart, shorterWithBridges, simulateClt } from '@/utils/cltSimulation'
 import { ConflictList, scopeName } from './ConflictList'
+import { TeamOverlap } from './TeamOverlap'
 import { useTimeOffContext } from './useTimeOffContext'
 
 const CHARGED = 'var(--oe-primary)'
@@ -138,6 +139,7 @@ export function CltSimulator({ userId, onClose, onOpen }: { userId: string; onCl
               <Button size="sm" variant="secondary" onClick={() => { setStart(better.start); setEnd(better.end) }}>Usar essas datas</Button>
             </div>
           )}
+          <TeamOverlap userId={userId} startDate={start} endDate={end} periods={['morning', 'afternoon']} />
           {conflicts.length === 0 ? <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>Nenhuma tarefa, marco ou reunião nessas datas.</p> : <>
             {projects.length > 0 && <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>{projects.length === 1 ? 'Projeto ou incidente afetado' : 'Projetos e incidentes afetados'}: <strong style={{ color: 'var(--text-primary)' }}>{projects.join(', ')}</strong>.</p>}
             <ConflictList conflicts={conflicts} day={day} title={`${conflicts.length} ${conflicts.length === 1 ? 'item cai' : 'itens caem'} nessas datas`} />

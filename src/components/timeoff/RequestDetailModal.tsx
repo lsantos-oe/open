@@ -11,6 +11,7 @@ import { DAY_LABEL, fmtDays, fmtSigned, isAbsenceKind, isPendingEdit, kindLabel,
 import { localTodayISO } from '@/utils/closeOut'
 import { ConflictList } from './ConflictList'
 import { NewRequestModal } from './NewRequestModal'
+import { TeamOverlap } from './TeamOverlap'
 import { TaskResolution } from './TaskResolution'
 import { useTimeOffContext } from './useTimeOffContext'
 
@@ -113,6 +114,7 @@ export function RequestDetailModal({ request: r, onClose, onOpen }: { request: T
             <Field label="Observação"><Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Opcional" /></Field>
           </div>
         )}
+        {step === 'view' && absence && (r.status === 'pending' || (r.status === 'approved' && upcoming)) && <TeamOverlap userId={r.userId} startDate={r.startDate} endDate={r.endDate} periods={r.periods} />}
         {step === 'view' && r.status === 'pending' && (
           <ConflictList conflicts={conflicts} day={day} title={`${mine ? 'Você' : nameOf(r.userId)} tem ${conflicts.length} ${conflicts.length === 1 ? 'tarefa' : 'tarefas'} nessas datas. Depois da aprovação, dá para adiar, passar ou manter cada uma.`} />
         )}
